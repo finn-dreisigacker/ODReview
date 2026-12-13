@@ -249,6 +249,15 @@ def guess_roles(names: list[str], delimiters: list[str]) -> list[str]:
 # ─────────────────────────────────────────────
 # Study
 # ─────────────────────────────────────────────
+# Not the owner's decisions: per computer, who reviews, display order (research R12).
+NOT_DECISIONS = ("folders", "app_version", "my_key", "review_of", "file", "reviewers", "owner",
+                 "version", "level_order", "hidden_levels", "created_at", "schema_version")
+
+
+def _decisions(d: dict) -> dict:
+    return {k: v for k, v in d.items() if k not in NOT_DECISIONS}
+
+
 def studies_dir() -> Path:
     d = app_support_dir() / "studien"
     d.mkdir(parents=True, exist_ok=True)
@@ -447,6 +456,8 @@ class Study:
     measures: list = field(default_factory=lambda: list(DEFAULT_MEASURES))
     rim: dict = field(default_factory=_rim_defaults)
     reviewers: list = field(default_factory=list)
+    my_key: dict | None = None                        # a review package: the reviewer's key
+    review_of: dict | None = None                     # a review package: owner, version, cache, images
 
     # ── persistence ──────────────────────────────────────
     @property
@@ -468,6 +479,14 @@ class Study:
                 self.file = f"{base}_{n}.json"
         if not self.created_at:
             self.created_at = _dt.datetime.now().isoformat(timespec="seconds")
+        if not self.review_of and self.path.is_file():     # the owner changed a setting: next version
+            try:
+                old = json.loads(self.path.read_text("utf-8"))
+                was = int(old.get("version", 1))
+                if self.version <= was and _decisions(old) != _decisions(self.to_dict()):
+                    self.version = was + 1                     # not counted up by the station already
+            except (OSError, ValueError):
+                pass
         tmp = self.path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), "utf-8")
         os.replace(tmp, self.path)
@@ -504,6 +523,8 @@ class Study:
             measures=list(d.get("measures") or DEFAULT_MEASURES),
             rim={**_rim_defaults(), **(d.get("rim") or {})},
             reviewers=list(d.get("reviewers") or []),
+            my_key=d.get("my_key"),
+            review_of=d.get("review_of"),
         )
         s.sync_models_key()
         return s
@@ -561,6 +582,8 @@ class Study:
             if not meta[ROLE_GROUP] and meta[ROLE_PROBAND] in self.groups:
                 meta[ROLE_GROUP] = self.groups[meta[ROLE_PROBAND]]
             out.append(ImageInfo(p, folder.resolve(), meta))
+        if self.review_of:                  # a review package: only its images, not the whole folder
+            out = [i for i in out if i.path.name in self.review_of.get("images", {})]
         return out
 
     def markers(self, images: list[ImageInfo] | None = None) -> list[str]:

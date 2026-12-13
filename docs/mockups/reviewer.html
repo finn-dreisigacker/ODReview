@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview – sharing reviews (draft, spec 003 T057)</title>
+<style>
+:root{--bg:#F2F4F7;--panel:#FFFFFF;--alt:#E8ECF2;--fg:#1A2233;--fg2:#5A6577;--muted:#616B7C;--line:#E3E7EE;--acc:#2161D9;--onacc:#FFFFFF;--ok:#1B7A4D;--warn:#975E0C;--err:#B83A3A;--img:#D9CBB8;--cellA:#7A4A2A;--cellB:#B08A6A}
+.dark{--bg:#232C3B;--panel:#1F2837;--alt:#2A3447;--fg:#E8ECF2;--fg2:#98A2B3;--muted:#969DAA;--line:#364152;--acc:#5B9CFF;--onacc:#1B2330;--ok:#4CC596;--warn:#F5A742;--err:#F26B6B;--img:#3A3630;--cellA:#9C6A44;--cellB:#6E5A48}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg)}
+.top{display:flex;gap:12px;align-items:center;padding:14px 20px;flex-wrap:wrap}
+.top h1{font-size:15px;margin:0 auto 0 0;font-weight:600}
+.seg{display:inline-flex;background:var(--alt);border-radius:8px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--fg2);font:inherit;padding:5px 12px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--panel);color:var(--fg);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.hint{margin:0 20px 10px;color:var(--fg2);font-size:12px}
+.win{margin:0 20px 20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:600px;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--bg)}
+.bar b{font-weight:600}.bar .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--fg);font:inherit;padding:5px 12px;border-radius:7px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
+.btn.sm{padding:3px 9px;font-size:12px}
+.body{display:grid;grid-template-columns:200px minmax(0,1fr) 260px;min-height:560px}
+.side{border-right:1px solid var(--line);padding:10px 8px;background:var(--bg)}
+.side .h{font-size:11px;color:var(--muted);padding:8px 8px 4px}
+.side div.i{padding:5px 8px;border-radius:6px;display:flex;gap:6px;align-items:center}
+.side div.i.on{background:var(--alt);font-weight:600}
+.side .n{margin-left:auto;font-size:11px;color:var(--muted)}
+.canvas{background:var(--img);position:relative;overflow:hidden}
+.cell{position:absolute;border-radius:50%;background:var(--cellA);opacity:.85}
+.cell.pale{background:var(--cellB)}
+.ring{position:absolute;border-radius:50%;border:2px solid var(--ok)}
+.ring.no{border-color:var(--err)}.ring.dis{border:2px dashed var(--warn)}.ring.cur{border:3px solid var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent)}
+.insp{border-left:1px solid var(--line);padding:14px}
+.cap{font-size:11px;color:var(--muted);margin:0 0 6px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel);margin-bottom:12px}
+.track{display:flex;background:var(--alt);border-radius:7px;padding:2px;gap:2px}
+.track span{flex:1;text-align:center;padding:4px 6px;border-radius:5px;color:var(--fg2)}
+.track span.on{background:var(--panel);color:var(--fg);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.who{display:flex;align-items:center;gap:8px;padding:4px 0}
+.who .k{font-size:11px;color:var(--muted)}
+.pill{font-size:11px;padding:1px 8px;border-radius:9px;font-weight:600;margin-left:auto}
+.yes{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--panel))}
+.no{color:var(--err);background:color-mix(in srgb,var(--err) 14%,var(--panel))}
+.uns{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--panel))}
+.lock{display:flex;gap:8px;align-items:center;padding:8px 14px;background:color-mix(in srgb,var(--acc) 8%,var(--panel));border-bottom:1px solid var(--line);color:var(--fg2)}
+.lock b{color:var(--fg)}
+.banner{display:flex;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+.banner.ok{background:color-mix(in srgb,var(--ok) 10%,var(--panel))}
+.banner.warn{background:color-mix(in srgb,var(--warn) 12%,var(--panel))}
+.shade{position:absolute;inset:0;background:color-mix(in srgb,var(--fg) 25%,transparent);display:flex;justify-content:center;align-items:flex-start;padding-top:46px}
+.sheet{width:560px;max-width:92%;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px #0004;overflow:hidden}
+.sheet h2{font-size:15px;margin:0;padding:16px 18px 2px}
+.sheet .lead{color:var(--fg2);margin:0;padding:0 18px 12px}
+.list{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:12px;padding:9px 18px;min-height:42px}
+.row+.row{border-top:1px solid var(--line)}
+.row .l{flex:1;min-width:0}.row .s{color:var(--muted);font-size:12px}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:var(--onacc);background:var(--acc);flex:none}
+.av.b{background:var(--ok)}.av.c{background:var(--warn)}
+.cb{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--muted);flex:none;display:grid;place-items:center;font-size:11px}
+.cb.on{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--alt);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--panel);box-shadow:0 1px 2px #0003}
+.sw.on{background:var(--acc)}.sw.on::after{left:16px}
+.foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;align-items:center}
+.foot .s{margin-right:auto;color:var(--muted);font-size:12px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 18px;border-top:1px solid var(--line)}th{font-size:11px;color:var(--muted);font-weight:500}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.prog{height:6px;border-radius:3px;background:var(--alt);overflow:hidden}.prog i{display:block;height:100%;background:var(--acc)}
+.kbd{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:4px}
+.note{margin:14px 20px 26px;font-size:12px;color:var(--fg2);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.note b{color:var(--fg)}.note li{margin:3px 0}
+.hide{display:none}
+@media(max-width:900px){.body{grid-template-columns:1fr}.side,.insp{border:0}.canvas{min-height:300px}}
+</style></head><body>
+<div class="top"><h1>Sharing reviews (draft)</h1>
+ <span class="seg" id="scr"><button class="on" data-s="send">1 Send</button><button data-s="rev">2 Reviewer</button><button data-s="back">3 Take back</button><button data-s="conf">4 Conflict round</button></span>
+ <span class="seg" id="mode"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></span></div>
+<p class="hint" id="hint"></p>
+
+<div class="win">
+ <!-- shared app frame -->
+ <div class="bar"><b id="title">Forte NK</b><span id="sub" style="color:var(--muted)">version 3</span><span class="sp"></span><span id="barBtns"></span></div>
+ <div id="lock" class="lock hide">🔒 <span>Study settings <b>set by Finn, version 3</b>. You label, draw and comment; the stations are read-only.</span></div>
+ <div id="banner" class="banner hide"></div>
+ <div class="body">
+  <div class="side">
+   <div class="h">Images</div>
+   <div class="i on">Day 1 <span class="n" id="n1">48</span></div>
+   <div class="i">Day 2 <span class="n" id="n2">52</span></div>
+   <div class="i">Day 3 <span class="n" id="n3">44</span></div>
+   <div class="h" id="sideH2">Reviewers</div>
+   <div id="sideRev"></div>
+  </div>
+  <div class="canvas" id="canvas"></div>
+  <div class="insp" id="insp"></div>
+ </div>
+ <div class="shade" id="shade"><div class="sheet" id="sheet"></div></div>
+</div>
+
+<div class="note" id="note"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const cells=[[18,22,46,'yes'],[35,60,40,'yes'],[58,30,52,'dis'],[70,70,38,'no'],[46,44,34,'dis'],[24,78,42,'yes'],[80,40,36,'dis']];
+function canvas(mode){
+ let h='';
+ cells.forEach(([x,y,r,s],i)=>{
+  const pale=i%3==2?' pale':'';
+  h+=`<div class="cell${pale}" style="left:${x}%;top:${y}%;width:${r}px;height:${r}px;transform:translate(-50%,-50%)"></div>`;
+  let cls='ring'+(s=='no'?' no':'');
+  if(mode=='conf'){ if(s!='dis') return; cls='ring dis'+(i==2?' cur':''); }
+  if(mode=='rev') cls=s=='dis'&&i!=2?'':'ring'+(s=='no'?' no':'');
+  if(mode=='send'||mode=='back') cls='ring'+(s=='no'?' no':'')+(s=='dis'?' dis':'');
+  if(cls) h+=`<div class="${cls}" style="left:${x}%;top:${y}%;width:${r+10}px;height:${r+10}px;transform:translate(-50%,-50%)"></div>`;
+ });
+ $('#canvas').innerHTML=h;
+}
+const revRows=(st)=>[
+ ['F','Finn','R-OWNR','owner',''],['A','Anna','R-7F3K',st[0],''],['B','Ben','R-2QXM',st[1],'b']]
+ .map(([a,n,k,s,c])=>`<div class="i"><span class="av ${c}" style="width:18px;height:18px;font-size:10px">${a}</span>${n}<span class="n">${s}</span></div>`).join('');
+
+const S={
+send:{hint:'Owner (Finn): File › Send to reviewer… One package per reviewer. Images stay out unless ticked (TIFFs are 10–30 MB); the reviewer is asked once where they are and finds them by checksum.',
+ btns:'<button class="btn sm">Send to reviewer…</button>',side:revRows(['sent 12.12.','not sent']),
+ insp:`<p class="cap">Selected nucleus</p><div class="card"><div class="cap">Nucleus</div><div class="track"><span class="on">Nucleus</span><span>Not</span><span>Unsure</span></div></div>`,
+ sheet:`<h2>Send to reviewer</h2><p class="lead">A package with contours, candidates and contrast images. The reviewer needs neither a model nor a GPU.</p>
+ <div class="list">
+  <div class="row"><span class="av b">B</span><div class="l">Ben <span class="s">R-2QXM</span><div class="s">new reviewer key, signed by you</div></div><span class="cb on">✓</span></div>
+  <div class="row"><span class="av">A</span><div class="l">Anna <span class="s">R-7F3K</span><div class="s">already has version 3 (sent 12.12.)</div></div><span class="cb"></span></div>
+  <div class="row"><span class="av c" style="background:var(--alt);color:var(--fg2)">+</span><div class="l">Add reviewer…</div></div>
+ </div>
+ <div class="list" style="border-top:0">
+  <div class="row"><div class="l">Images<div class="s">all 144 images of the study</div></div><span class="track" style="width:230px"><span class="on">All</span><span>Selected</span><span>Not reviewed</span></span></div>
+  <div class="row"><div class="l">Include the images<div class="s">2.9 GB; without them the package is 41 MB</div></div><span class="sw"></span></div>
+  <div class="row"><div class="l">Blind<div class="s">from the study: Ben does not see Anna's judgements or yours</div></div><span class="sw on"></span></div>
+ </div>
+ <div class="foot"><span class="s">Forte_NK_v3_Ben.odrpkg</span><button class="btn">Cancel</button><button class="btn pri">Create package…</button></div>`,
+ note:'<b>What happens:</b><ul><li>The study settings are signed with your owner key; a reviewer key (name, R-XXXX, study, version) is made once per person.</li><li>If you change a setting later, the study becomes version 4 and the app marks Anna\'s and Ben\'s packages as outdated (their judgements can still be taken back).</li><li>You pass the file on yourself (stick, mail, cloud folder); the app sends nothing over the internet.</li></ul>'},
+rev:{hint:'Reviewer (Anna) opens the .odrpkg with File › Open review package… The study appears in her study list, marked as a review.',
+ btns:'<button class="btn sm pri">Return review…</button>',side:'<div class="i">Anna (you) <span class="n">212 of 340</span></div>',
+ lock:true,banner:['ok','✓ <span>Package from <b>Finn</b>, study Forte NK version 3, signature valid. 144 of 144 images found by checksum in <b>D:\\Forte\\NK</b>.</span>'],
+ insp:`<p class="cap">Nucleus 14</p><div class="card"><div class="cap">Nucleus <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span></div><div class="track"><span>Nucleus</span><span>Not</span><span>Unsure</span></div></div>
+  <div class="card"><div class="cap">Comment</div><div style="color:var(--muted)">optional</div></div>
+  <p class="cap">Blind: judgements of others are hidden.</p>`,
+ note:'<b>For the reviewer:</b><ul><li>Labels, drawn nuclei, comments and image quality are hers; she cannot change segmentation, thresholds or measurements (stations show a lock and who set them).</li><li>Return review… writes <b>Forte_NK_v3_Anna_back.odrpkg</b>: only her own judgements, no images. She can return in parts and again later; each return replaces her previous one at the owner, nothing of others is touched.</li><li>If the study file was changed by hand, the banner turns red: “Study settings changed after signing” (detected, not prevented).</li></ul>'},
+back:{hint:'Owner: File › Import review… (or drop the file on the window). Judgements go in per reviewer key and never overwrite anything.',
+ btns:'<button class="btn sm">Import review…</button>',side:revRows(['returned','returned']),
+ banner:['warn','⚠ <span>Ben\'s package is for <b>version 2</b>; the study is at version 3 (threshold changed). His judgements can be taken back anyway.</span>'],
+ insp:`<p class="cap">Agreement</p><div class="card"><table style="margin:-7px -12px"><tr><th style="padding-left:12px">Group</th><th class="num">κ</th></tr><tr><td style="padding-left:12px">Nucleus yes/no</td><td class="num">0.81</td></tr><tr><td style="padding-left:12px">FoxP3</td><td class="num">0.64</td></tr><tr><td style="padding-left:12px">Image quality</td><td class="num">0.72</td></tr></table></div><p class="cap">Cohen κ (2 reviewers), Fleiss κ from 3.</p>`,
+ sheet:`<h2>Import review</h2><p class="lead">2 packages read. Signatures valid.</p>
+ <table><tr><th>Reviewer</th><th class="num">Judgements</th><th class="num">Drawn</th><th>Version</th></tr>
+ <tr><td><span class="av" style="display:inline-grid;width:18px;height:18px;font-size:10px;margin-right:6px">A</span>Anna R-7F3K</td><td class="num">340</td><td class="num">3</td><td>3</td></tr>
+ <tr><td><span class="av b" style="display:inline-grid;width:18px;height:18px;font-size:10px;margin-right:6px">B</span>Ben R-2QXM</td><td class="num">318</td><td class="num">5</td><td><span class="pill uns" style="margin:0">2, outdated</span></td></tr></table>
+ <div class="list" style="border-bottom:0"><div class="row"><div class="l">Drawn nuclei that match an existing one (IoU ≥ 0.5) count as a vote for it; the others are new objects.<div class="s">6 matched, 2 new</div></div></div>
+ <div class="row" style="border-top:1px solid var(--line)"><div class="l"><b>37 nuclei are disputed</b><div class="s">all agree on 291, 12 marked unsure by someone</div></div></div></div>
+ <div class="foot"><button class="btn">Later</button><button class="btn pri">Start conflict round</button></div>`,
+ note:'<b>Taking back:</b><ul><li>Each judgement keeps its sender (by[key_id]); the final result is what all agree on, otherwise open until the conflict round.</li><li>Importing the same reviewer again replaces only that reviewer\'s judgements.</li><li>Only final results count in the export and in “learn from my decisions”.</li></ul>'},
+conf:{hint:'Owner: only disputed nuclei, one after the other, majority preselected. Keys 1/2/3 decide, Return goes on, ⌫ back.',
+ btns:'<span style="color:var(--fg2);margin-right:6px">12 of 37</span><span class="prog" style="width:120px;display:inline-block;vertical-align:middle"><i style="width:32%"></i></span> <button class="btn sm" style="margin-left:8px">End round</button>',
+ side:revRows(['returned','returned']),
+ insp:`<p class="cap">Nucleus 27, disputed</p>
+  <div class="card"><div class="cap">Votes</div>
+   <div class="who"><span class="av" style="width:20px;height:20px;font-size:10px">A</span>Anna <span class="k">R-7F3K</span><span class="pill yes">Nucleus</span></div>
+   <div class="who"><span class="av b" style="width:20px;height:20px;font-size:10px">B</span>Ben <span class="k">R-2QXM</span><span class="pill no">Not</span></div>
+   <div class="who"><span class="av c" style="width:20px;height:20px;font-size:10px">F</span>Finn <span class="k">R-OWNR</span><span class="pill yes">Nucleus</span></div></div>
+  <div class="card"><div class="cap">Final <span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span></div><div class="track"><span class="on">Nucleus</span><span>Not</span><span>Unsure</span></div><div class="cap" style="margin:6px 0 0">Majority (2 of 3) preselected</div></div>
+  <div class="card"><div class="cap">FoxP3</div><div class="who">Anna <span class="pill yes">Positive</span></div><div class="who">Ben <span class="pill" style="color:var(--muted)">–</span></div></div>
+  <button class="btn pri" style="width:100%">Confirm and next ⏎</button>`,
+ note:'<b>Conflict round:</b><ul><li>The image shows only disputed nuclei (dashed); the current one is outlined. Agreed ones stay hidden so nothing distracts.</li><li>With a tie there is no preselection; you have to choose.</li><li>Blind studies: the owner sees names only here. You can also hide names in the round (setting), then the votes show as “Reviewer 1, 2, 3”.</li><li>Export after the round: one row per nucleus with every reviewer\'s judgement, the final result and κ per group (sheet “Agreement”).</li></ul>'}
+};
+let cur='send';
+function show(s){
+ cur=s;const d=S[s];
+ $('#hint').textContent=d.hint;$('#barBtns').innerHTML=d.btns;$('#sideRev').innerHTML=d.side;
+ $('#sideH2').textContent=s=='rev'?'Reviewing':'Reviewers';
+ $('#lock').classList.toggle('hide',!d.lock);
+ const b=$('#banner');b.className='banner '+(d.banner?d.banner[0]:'hide');b.innerHTML=d.banner?d.banner[1]:'';
+ $('#insp').innerHTML=d.insp;$('#note').innerHTML=d.note;
+ $('#shade').classList.toggle('hide',!d.sheet);$('#sheet').innerHTML=d.sheet||'';
+ $('#title').textContent='Forte NK';$('#sub').textContent=s=='rev'?'review package from Finn':'version 3';
+ canvas(s);
+ document.querySelectorAll('#scr button').forEach(x=>x.classList.toggle('on',x.dataset.s==s));
+}
+document.querySelectorAll('#scr button').forEach(x=>x.onclick=()=>show(x.dataset.s));
+document.querySelectorAll('#mode button').forEach(x=>x.onclick=()=>{document.body.classList.toggle('dark',x.dataset.m=='dark');document.querySelectorAll('#mode button').forEach(y=>y.classList.toggle('on',y==x))});
+const q=new URLSearchParams(location.search);if(q.get('dark'))document.body.classList.add('dark'),document.querySelectorAll('#mode button').forEach(y=>y.classList.toggle('on',y.dataset.m=='dark'));
+show(q.get('s')||'send');
+</script></body></html>

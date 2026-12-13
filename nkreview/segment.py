@@ -226,8 +226,16 @@ def run_cellpose(img: np.ndarray, p: CellposeParams,
     return out
 
 
+_CACHE_ROOTS: dict[str, Path] = {}     # folder -> cache dir of an opened review package (package.activate)
+
+
+def set_cache_roots(roots: dict) -> None:
+    _CACHE_ROOTS.clear()
+    _CACHE_ROOTS.update({str(Path(f).resolve()): Path(d) for f, d in roots.items()})
+
+
 def cache_dir(folder: Path) -> Path:
-    d = Path(folder) / ".nk_cache"
+    d = _CACHE_ROOTS.get(str(Path(folder).resolve())) or Path(folder) / ".nk_cache"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

@@ -237,6 +237,16 @@ def test_save_writes_models_in_rank_order_and_round_limits():
     assert s.settings.cellpose.models_key == segment.models_key(s.models, s.rounds) != ""
 
 
+def test_review_package_stations_are_read_only():
+    from nkreview.qt.station_window import StationView
+    s = _study()
+    s.version, s.review_of = 3, {"owner": "Finn", "images": {}, "cache": tempfile.mkdtemp()}
+    v = StationView(None, s, "measure"); v.resize(1200, 800); v.show(); app.processEvents()
+    assert "Set by Finn, version 3" in v.lock.text()
+    assert not v.save_btn.isVisible() and not v._sc.widget().isEnabled() and not v.switch.isEnabled()
+    v.close()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

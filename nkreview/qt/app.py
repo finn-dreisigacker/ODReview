@@ -20,7 +20,7 @@ from PySide6.QtCore import QEvent, QThread, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
-    QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMenu, QMessageBox,
+    QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMenu, QMessageBox,
     QProgressBar, QProgressDialog, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTableWidget,
     QTableWidgetItem, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -191,11 +191,19 @@ class MainWindow(QMainWindow):
     def _build_ui(self) -> None:
         m_file = self.menuBar().addMenu("File")
         m_file.addAction("Choose Study…", self.choose_study)
-        m_file.addAction("Segmentation…", self.open_batch, QKeySequence("Ctrl+Shift+S"))
+        self._a_batch = m_file.addAction("Segmentation…", self.open_batch, QKeySequence("Ctrl+Shift+S"))
         from ..i18n import tr
-        m_file.addAction(tr("Workflow Steps…"), self.edit_steps)
+        self._a_steps = m_file.addAction(tr("Workflow Steps…"), self.edit_steps)
         m_file.addSeparator()
         m_file.addAction("Export…", self.export)
+        m_file.addSeparator()                   # sharing reviews (spec 003 §6)
+        self.a_send = m_file.addAction(tr("Send to Reviewer…"), self.send_to_reviewer)
+        self.a_import = m_file.addAction(tr("Import Review…"), self.import_reviews)
+        self.a_conflicts = m_file.addAction(tr("Conflict Round…"), self.conflict_round)
+        m_file.addAction(tr("Open Review Package…"), self.open_review_package)
+        self.a_return = m_file.addAction(tr("Return Review…"), self.return_review)
+        self.a_return.setEnabled(False)
+        self._owner_only = [self.a_send, self.a_import, self.a_conflicts]
         from PySide6.QtGui import QAction
         a_set = QAction("Settings…", self); a_set.setMenuRole(QAction.PreferencesRole)   # macOS: in the app menu
         a_set.setShortcut(QKeySequence.Preferences); a_set.triggered.connect(self.open_settings_popover)
@@ -333,10 +341,12 @@ class MainWindow(QMainWindow):
         inner.addLayout(panes, 1)
         legend = self._build_legend(); legend.hide(); inner.addWidget(legend)   # kept for its refs, not shown
         inner.addWidget(self.banner)
+        self.review_bar = QLabel("", objectName="reviewBar"); self.review_bar.setWordWrap(True); self.review_bar.hide()
         self.stale_bar = QLabel("", objectName="staleBar"); self.stale_bar.hide()
         self.stale_bar.setTextFormat(Qt.RichText)
         self.stale_bar.linkActivated.connect(lambda _: self.open_batch(self._stale_waiting()))
         inner.insertWidget(0, self.stale_bar)
+        inner.insertWidget(0, self.review_bar)
         from .sidebar import Toast
         self.toast = Toast(self._back_from_toast)
         inner.insertWidget(0, self.toast)
@@ -674,7 +684,10 @@ class MainWindow(QMainWindow):
             self._opening = False; self.opening.hide()
 
     def _open_study(self, study: Study, images: list) -> None:
+        from .. import package
+        package.activate(study)                 # whose judgements, and a review package's own cache
         self.study = study
+        self._show_review_bar()
         self.noun = "Nucleus" if study.target == TARGET_NUCLEUS else "Cell"
         self.panel.configure(study.measures, [g for g in study.label_groups if g.get("applies_to") == "object"])
         self._label_keys()
@@ -701,6 +714,129 @@ class MainWindow(QMainWindow):
             self.img = None; self.result = None
             self._set_enabled(False)
             self.banner.setText("This study has no images – check the folders in its settings.")
+
+    # ── sharing reviews (spec 003 §6) ───────────────────────
+    def _show_review_bar(self) -> None:
+        ro = self.study.review_of
+        reviewer = bool(ro)
+        for a in self._owner_only + [self._a_batch, self._a_steps]:
+            a.setEnabled(not reviewer)
+        self.a_return.setEnabled(reviewer)
+        if not reviewer:
+            self.review_bar.hide(); return
+        owner = ro.get("owner") or tr("the owner")
+        text = {"ok": tr("Package from {owner}, version {n}, signature valid."),
+                "changed": tr("Study settings changed after {owner} signed them."),
+                "unsigned": tr("Package from {owner}, version {n}, not signed.")}[ro.get("signature", "unsigned")]
+        self.review_bar.setText(text.format(owner=owner, n=self.study.version) + "  " +
+                                tr("Settings set by {owner}: you label, draw and comment; File › Return Review… "
+                                   "sends your judgements back.").format(owner=owner))
+        self.review_bar.setProperty("warn", ro.get("signature") == "changed")
+        self.review_bar.style().unpolish(self.review_bar); self.review_bar.style().polish(self.review_bar)
+        self.review_bar.show()
+
+    def _save_current(self) -> None:
+        if self.idx >= 0 and self.study:
+            info = self.images[self.idx]
+            self.review.save(info.folder, info.path)
+
+    def send_to_reviewer(self) -> None:
+        from .. import package
+        from .sharing import SendDialog, package_name
+        d = SendDialog(self, self.study, self.images, self._selected())
+        if d.exec() != QDialog.Accepted:
+            return
+        v = d.values()
+        out = QFileDialog.getExistingDirectory(self, tr("Where should the packages go?"))
+        if not out:
+            return
+        self._save_current()
+        if v["blind"] != self.study.blind:
+            self.study.blind = v["blind"]; self.study.save()
+        done = []
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            for name in v["names"]:
+                p = Path(out) / package_name(self.study, name)
+                package.send(self.study, name, p, v["images"], v["with_images"])
+                done.append(p.name)
+        finally:
+            QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, tr("Send to Reviewer"), tr("Written to {folder}:").format(folder=out)
+                                + "\n" + "\n".join(done) + "\n\n" + tr("Pass the files on yourself (stick, mail, "
+                                "cloud folder); the app sends nothing over the internet."))
+
+    def open_review_package(self) -> None:
+        import zipfile, json
+        from .. import package
+        f, _ = QFileDialog.getOpenFileName(self, tr("Open Review Package"), "", "ODReview package (*.odrpkg)")
+        if not f:
+            return
+        try:
+            with zipfile.ZipFile(f) as z:
+                man = json.loads(z.read("manifest.json"))
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            QMessageBox.warning(self, tr("Open Review Package"), tr("This is not a review package.")); return
+        if man.get("kind") != "out":
+            QMessageBox.warning(self, tr("Open Review Package"), tr("This is a returned review: use File › Import Review…")); return
+        root = None
+        if not man.get("with_images"):
+            root = QFileDialog.getExistingDirectory(self, tr("Where are the images of “{name}”?").format(name=man.get("study", "")))
+            if not root:
+                return
+        self._save_current()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            study, rep = package.open_package(Path(f), Path(root) if root else None)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if rep["missing"]:
+            QMessageBox.warning(self, tr("Open Review Package"), tr("{found} of {n} images found. Not found: {names}").format(
+                found=rep["found"], n=rep["found"] + len(rep["missing"]), names=", ".join(rep["missing"][:8])))
+        self.open_study(study)
+
+    def return_review(self) -> None:
+        from .. import package
+        from .sharing import return_name
+        self._save_current()
+        f, _ = QFileDialog.getSaveFileName(self, tr("Return Review"), return_name(self.study), "ODReview package (*.odrpkg)")
+        if f:
+            package.make_return(self.study, Path(f))
+            QMessageBox.information(self, tr("Return Review"), tr("Written: {file}. Only your own judgements are in it; "
+                                    "you can return again later.").format(file=Path(f).name))
+
+    def import_reviews(self) -> None:
+        from .. import package
+        from ..agreement import study_kappa
+        from .sharing import import_summary
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Import Review"), "", "ODReview package (*.odrpkg)")
+        if not files:
+            return
+        self._save_current()
+        reports = []
+        for f in files:
+            try:
+                reports.append(package.import_review(self.study, Path(f)))
+            except (OSError, ValueError, KeyError) as e:
+                QMessageBox.warning(self, tr("Import Review"), f"{Path(f).name}: {e}")
+        if not reports:
+            return
+        self.study = Study.load(self.study.path)
+        files_d, keys = package.study_files(self.study)
+        names = {g["key"]: g.get("name", g["key"]) for g in self.study.label_groups}
+        names.setdefault("exists", tr("Nucleus yes/no"))
+        if self.idx >= 0:
+            self.load(self.idx)
+        if import_summary(self, reports, package.disputes(self.study)["n"], study_kappa(files_d, keys), names):
+            self.conflict_round()
+
+    def conflict_round(self) -> None:
+        from .conflicts import ConflictRound
+        self._save_current()
+        w = ConflictRound(self, self)
+        if not w.items:
+            QMessageBox.information(self, tr("Conflict Round"), tr("No disputed nuclei.")); return
+        w.show()
 
     def _update_study_button(self) -> None:
         done, n = proband_progress(self.images)

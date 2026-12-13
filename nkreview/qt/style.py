@@ -169,6 +169,9 @@ QToolBar#sideStrip {{ background: {T['sidebar_bg']}; border: none; border-right:
 QFrame#toast {{ background: {T['accent_soft']}; border-radius: 8px; margin-bottom: 8px; }}
 QLabel#toastText {{ color: {T['fg']}; }}
 QFrame#stationCard {{ background: {T['panel_bg']}; border: 1px solid {T['border']}; border-radius: 14px; }}
+QLabel#reviewBar {{ background: {T['accent_soft']}; color: {T['fg']}; border-radius: 8px; padding: 7px 12px; margin-bottom: 6px; }}
+QLabel#reviewBar[warn="true"] {{ color: {T['accent_error']}; }}
+QLabel#lockBar {{ background: {T['accent_soft']}; color: {T['fg']}; padding: 8px 16px; border-bottom: 1px solid {T['border']}; }}
 QFrame#stationHead {{ border-bottom: 1px solid {T['border']}; background: transparent; }}
 QFrame#stationFoot {{ border-top: 1px solid {T['border']}; background: transparent; }}
 QLabel#stationTitle {{ font-size: 15px; font-weight: 600; }}

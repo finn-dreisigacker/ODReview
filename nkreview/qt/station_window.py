@@ -340,6 +340,13 @@ class StationView(QWidget):
         x = QToolButton(text="✕"); x.setProperty("class", "closeBtn"); x.setToolTip(tr("Close (Esc)"))
         x.setAccessibleName(tr("Close")); x.clicked.connect(self.cancel); h.addWidget(x)
         lay.addWidget(hd)
+        self.lock = QLabel("", objectName="lockBar"); self.lock.setWordWrap(True)
+        ro = study.review_of
+        if ro:                                     # a review package: the owner decides the stations
+            self.lock.setText(tr("Set by {owner}, version {n}. You label, draw and comment; the stations "
+                                 "are read-only.").format(owner=ro.get("owner") or tr("the owner"), n=study.version))
+            lay.addWidget(self.lock)
+        self.lock.setVisible(bool(ro))
         # body: settings | preview
         body = QHBoxLayout(); body.setSpacing(0); body.setContentsMargins(0, 0, 0, 0)
         sc = QScrollArea(objectName="stationLeft"); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame)
@@ -367,6 +374,9 @@ class StationView(QWidget):
         self._fit_left()
         self._start = (copy.deepcopy(self._values()), self.switch.isChecked(), self._settings_dict())
         self.switch.toggled.connect(self._update_warn)
+        if ro:
+            sc.widget().setEnabled(False); self.switch.setEnabled(False)
+            save.hide(); cancel.setText(tr("Close"))
         self.setFocusPolicy(Qt.StrongFocus)
 
     # ── frame ─────────────────────────────────────────────

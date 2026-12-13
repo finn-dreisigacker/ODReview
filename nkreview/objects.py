@@ -14,11 +14,22 @@ import copy
 MANUAL_ID_BASE = 10000
 OWNER = "R-OWNR"                     # 0.11 decisions belong to the study's owner
 EXISTS, CLASS, QUALITY = "exists", "class", "quality"
+_ME = [OWNER]                         # whose judgements this computer writes (set_me on opening a study)
 INSPECTOR = "inspector"               # a label set in the inspector; the 0.11 decisions never touch it
 NUCLEUS, NOT, UNSURE = "nucleus", "not", "unsure"
 V1_NOT, V1_UNSURE = "not_nucleus", "unsure"
 QUALITY_OF = {"include": "good", "maybe": "limited", "exclude": "unusable"}
 CLASSIFICATION_OF = {v: k for k, v in QUALITY_OF.items()}
+
+
+def set_me(key_id: str | None) -> None:
+    """The reviewer whose judgements are read and written from now on: the owner, or the key of a
+    review package (spec 003 §6)."""
+    _ME[0] = key_id or OWNER
+
+
+def me() -> str:
+    return _ME[0]
 
 
 def final_of(entry: dict):
@@ -30,7 +41,8 @@ def final_of(entry: dict):
     vals = {j["value"] for j in by.values()}
     if len(vals) == 1:
         return copy.deepcopy(max(by.values(), key=lambda j: j.get("at") or ""))
-    return entry.get("final")
+    f = entry.get("final")                        # disputed: only a conflict-round decision stands
+    return f if f and f.get("via") == "conflict" else None
 
 
 def _mine(entry: dict | None, me: str):
@@ -46,8 +58,9 @@ def _counted(entry: dict | None, me: str):
     return entry.get("final") or _mine(entry, me)
 
 
-def view(d: dict, me: str = OWNER) -> dict:
+def view(d: dict, me: str | None = None) -> dict:
     """The 0.11 fields from a schema 2 file."""
+    me = me or _ME[0]
     labels, objects = d.get("labels") or {}, d.get("objects") or {}
     exists, classes = labels.get(EXISTS, {}), labels.get(CLASS, {})
     confirmed, discarded, decisions = [], [], {}
@@ -92,21 +105,24 @@ def _set(entry_map: dict, sid: str, me: str, judgement: dict | None) -> None:
         entry_map.pop(sid, None)
 
 
-def object_label(labels: dict, group: str, oid: int, me: str = OWNER) -> str | None:
+def object_label(labels: dict, group: str, oid: int, me: str | None = None) -> str | None:
     """This reviewer's class for an object in a label group (None = not judged)."""
+    me = me or _ME[0]
     j = _mine((labels.get(group) or {}).get(str(oid)), me)
     return j["value"] if j else None
 
 
-def set_object_label(labels: dict, group: str, oid: int, value: str | None, me: str = OWNER) -> None:
+def set_object_label(labels: dict, group: str, oid: int, value: str | None, me: str | None = None) -> None:
     """Set (None: take back) this reviewer's class; an emptied group goes."""
+    me = me or _ME[0]
     _set(labels.setdefault(group, {}), str(oid), me, {"value": value, "via": INSPECTOR} if value else None)
     if not labels[group]:
         del labels[group]
 
 
-def write(legacy: dict, d: dict, me: str = OWNER) -> dict:
+def write(legacy: dict, d: dict, me: str | None = None) -> dict:
     """Schema 2 fields (objects, labels, image_labels) with this reviewer's 0.11 view written in."""
+    me = me or _ME[0]
     objects = copy.deepcopy(d.get("objects") or {})
     labels = copy.deepcopy(d.get("labels") or {})
     image_labels = copy.deepcopy(d.get("image_labels") or {})
@@ -139,7 +155,7 @@ def write(legacy: dict, d: dict, me: str = OWNER) -> dict:
         kept[k] = {a: v for a, v in objects.pop(k).items() if a != "contour"}
     for i, poly in enumerate(legacy.get("manual") or []):
         k = str(MANUAL_ID_BASE + i)
-        objects[k] = {"type": "nucleus", "origin": "drawn", "found_by": [], **kept.get(k, {}),
+        objects[k] = {"type": "nucleus", "origin": "drawn", "found_by": [], "drawn_by": me, **kept.get(k, {}),
                       "contour": copy.deepcopy(poly)}
     q = QUALITY_OF.get(legacy.get("classification") or "")
     _set(image_labels, QUALITY, me, {"value": q} if q else None)

@@ -91,11 +91,24 @@ def judged(rv: Review) -> dict:
     return write({k: d[k] for k in LEGACY}, d)
 
 
-def _entry_cols(prefix: str, entry: dict | None) -> dict:
+def _entry_cols(prefix: str, entry: dict | None, names: dict | None = None) -> dict:
     by = (entry or {}).get("by") or {}
     f = (entry or {}).get("final")
-    return {f"{prefix}_final": f["value"] if f else None, f"{prefix}_reviewers": len(by),
-            f"{prefix}_agree": (len({j["value"] for j in by.values()}) == 1) if by else None}
+    out = {f"{prefix}_final": f["value"] if f else None, f"{prefix}_reviewers": len(by),
+           f"{prefix}_agree": (len({j["value"] for j in by.values()}) == 1) if by else None}
+    if names and len(names) > 1:                      # shared reviews: each reviewer's own judgement
+        out.update({f"{prefix}_{n}": (by.get(k) or {}).get("value") for k, n in names.items()})
+    return out
+
+
+def agreement_rows(study: Study) -> list[dict]:
+    """Kappa per label group over the study's review files (sheet 'agreement')."""
+    from .agreement import study_kappa
+    from .package import reviewer_names, study_files
+    files, keys = study_files(study)
+    names = reviewer_names(study)
+    return [{"group": g, "kappa": round(k, 4), "method": "Cohen" if len(keys) == 2 else "Fleiss",
+             "reviewers": ", ".join(names.get(x, x) for x in keys)} for g, k in study_kappa(files, keys).items()]
 
 
 def object_values(study: Study, info: ImageInfo, img: np.ndarray, res: ImageResult, cid: int) -> dict:
@@ -120,6 +133,8 @@ def measure_rows(study: Study, info: ImageInfo, img: np.ndarray, res: ImageResul
     from scipy import ndimage as ndi
     from . import labels as lb
     from .measures import Ctx, run
+    from .package import reviewer_names
+    names = reviewer_names(study) if study.reviewers else None
     from .measures.rim import counted_version as rim_version
     from .analysis import pixel_size
     s = study.settings
@@ -143,10 +158,10 @@ def measure_rows(study: Study, info: ImageInfo, img: np.ndarray, res: ImageResul
             if g["applies_to"] != "object":
                 continue
             r[f"{g['key']}_rule"] = lb.rule_value(g, lb.rule_inputs(r, vals))
-            r.update(_entry_cols(g["key"], j["labels"].get(g["key"], {}).get(str(cid))))
-        r.update(_entry_cols("exists", j["labels"].get("exists", {}).get(str(cid))))
+            r.update(_entry_cols(g["key"], j["labels"].get(g["key"], {}).get(str(cid)), names))
+        r.update(_entry_cols("exists", j["labels"].get("exists", {}).get(str(cid)), names))
     q = j["image_labels"].get("quality")
-    out = {"quality_reason": (q or {}).get("reason"), **_entry_cols("quality", q),
+    out = {"quality_reason": (q or {}).get("reason"), **_entry_cols("quality", q, names),
            "app_version": __version__, "study_version": study.version,
            "models": ", ".join(m["name"] for m in study.models if m.get("enabled", True))}
     return out
@@ -201,7 +216,10 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
     df = pd.DataFrame(cells)
     summary = pd.DataFrame(summarize(cells, schema))
     imgs = pd.DataFrame(per_image)
+    agree = pd.DataFrame(agreement_rows(study))
     df.to_csv(out / "cells.csv", index=False)
+    if len(agree):
+        agree.to_csv(out / "agreement.csv", index=False)
     imgs.to_csv(out / "images.csv", index=False)
     summary.to_csv(out / "summary.csv", index=False)
     try:
@@ -209,6 +227,8 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
             df.to_excel(xw, sheet_name="cells", index=False)
             summary.to_excel(xw, sheet_name="summary", index=False)
             imgs.to_excel(xw, sheet_name="images", index=False)
+            if len(agree):
+                agree.to_excel(xw, sheet_name="agreement", index=False)
     except Exception as e:      # openpyxl missing: the CSVs are the record anyway
         notes.append(f"XLSX not written: {e}")
     info = study.to_dict()
