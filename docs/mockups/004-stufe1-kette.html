@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview – Stufe 1: Ein Weg (Mockup)</title>
+<style>
+/* Farben 1:1 aus nkreview/theme.py */
+:root{--bg:#FAFBFC;--panel:#FFFFFF;--canvas:#FFFFFF;--alt:#E8ECF2;--fg:#1A2233;--fg2:#5A6577;--muted:#616B7C;--line:#E3E7EE;--acc:#2161D9;--onacc:#FFFFFF;--warn:#975E0C}
+.dark{--bg:#1B2330;--panel:#1F2837;--canvas:#11161F;--alt:#2A3447;--fg:#E8ECF2;--fg2:#98A2B3;--muted:#969DAA;--line:#364152;--acc:#5B9CFF;--onacc:#1B2330;--warn:#F5A742}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg);padding-bottom:30px}
+.top{display:flex;align-items:center;padding:14px 20px}.top h1{font-size:15px;margin:0 auto 0 0}
+.seg{display:inline-flex;background:var(--alt);border-radius:8px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--fg2);font:inherit;padding:4px 12px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--panel);color:var(--fg);font-weight:600}
+.cap{margin:22px 20px 8px;max-width:980px;color:var(--fg2)}.cap b{color:var(--fg)}
+.new{display:inline-block;font-size:10px;font-weight:700;border:1px solid var(--warn);color:var(--warn);border-radius:5px;padding:0 5px;margin-left:6px;vertical-align:middle;letter-spacing:.04em}
+.win{margin:0 20px;border:1px solid var(--line);border-radius:12px;background-color:var(--canvas);overflow-x:auto;
+ background-image:radial-gradient(var(--line) 1.4px,transparent 1.4px);background-size:20px 20px}
+.chain{display:flex;align-items:flex-start;padding:30px 16px 16px}
+.cell{flex:1;min-width:88px;text-align:center}
+.node{position:relative;height:96px;background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 8px}
+.node svg{width:26px;height:26px;stroke:var(--acc);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.node b{font-size:13px}.node i{font-style:normal;font-size:11px;color:var(--fg2);line-height:1.25}
+.node.off{border-style:dashed}.node.off svg{stroke:var(--muted)}.node.off b,.node.off i{color:var(--muted)}
+.under{font-size:11px;color:var(--muted);height:30px;padding-top:6px}
+.wire{width:16px;flex:none;height:96px;position:relative}.wire:before{content:"";position:absolute;left:2px;right:6px;top:47px;border-top:1.5px solid var(--muted)}
+.wire:after{content:"";position:absolute;right:1px;top:44px;border:4px solid transparent;border-left:7px solid var(--muted);border-right:0}
+.ndv{margin:0 20px;max-width:980px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.hd,.ft{display:flex;align-items:center;gap:10px;padding:11px 16px}.hd{border-bottom:1px solid var(--line)}.ft{border-top:1px solid var(--line)}
+.hd b{font-size:15px}.x{margin-left:auto;color:var(--fg2)}
+.body{display:grid;grid-template-columns:330px 1fr;min-height:330px}
+@media(max-width:760px){.body{grid-template-columns:1fr}}
+.left{border-right:1px solid var(--line);padding:6px 18px 16px}.right{background:var(--canvas);padding:14px 18px;min-width:0}
+.sec{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 6px}
+.block{border:1px solid var(--acc);border-radius:10px;padding:10px 12px}
+.block p{margin:6px 0 0;color:var(--fg2)}.block p b{color:var(--fg)}
+.hint{color:var(--muted);font-size:11.5px;margin:8px 0 0}
+.field{display:flex;justify-content:space-between;align-items:center;padding:6px 0;color:var(--fg2)}
+.inp{border:1px solid var(--line);border-radius:6px;padding:2px 9px;color:var(--fg)}
+.ph{color:var(--fg2);font-size:12px;margin-bottom:10px}.ph span{border:1px solid var(--line);border-radius:7px;padding:2px 10px;margin-left:8px;background:var(--panel);color:var(--fg)}
+svg.img{display:block;width:100%;max-width:560px;border-radius:10px;background:var(--alt)}
+table{border-collapse:collapse;width:100%;max-width:560px;font-size:12px;background:var(--panel);margin-top:10px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left}th{color:var(--fg2)}td.n{text-align:right}
+.btn{border:1px solid var(--line);border-radius:7px;padding:4px 14px}.btn.p{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.ft .sp{margin-right:auto;color:var(--muted);font-size:12px}
+ul{margin:8px 20px;max-width:960px;color:var(--fg2);padding-left:18px}
+</style></head><body>
+<div class="top"><h1>Stufe 1 „Ein Weg“: Die Kette zeigt, was wirklich läuft</h1>
+ <span class="seg"><button data-m="light" class="on">Light</button><button data-m="dark">Dark</button></span></div>
+<div class="cap">Alle Zahlen und Dateinamen sind <b>Beispielwerte</b>. <span class="new">NEU</span> = kommt mit Stufe 1. Die App-Texte sind englisch (mit deutscher Übersetzung), die Erklärungen hier deutsch. Die Schildchen „NEU“ stehen nicht in der App. Das Review-Fenster bleibt unverändert.</div>
+
+<div class="cap"><b>A. Ki67-Studie.</b> Sechs Stationen laufen. „Probability“ ist aus: Die App lernt noch nicht, die Station bewirkt heute nichts und sagt das jetzt auch. <span class="new">NEU</span></div>
+<div class="win"><div class="chain" id="ki67"></div></div>
+
+<div class="cap"><b>B. Myotuben-Studie.</b> Dieselbe Kette. Statt Modellen „Line“, statt OD „Width“. „Probability“ passt nicht zu Linien und ist ausgegraut. <span class="new">NEU</span></div>
+<div class="win"><div class="chain" id="myo"></div></div>
+
+<div class="cap"><b>C. Segmentation bei Myotuben.</b> Ein Baustein „Finden“. Gezeichnet wird wie heute im Hauptfenster (Werkzeug 4); hier sieht man nur das Ergebnis. <span class="new">NEU</span></div>
+<div class="ndv">
+ <div class="hd"><b>Segmentation</b><span class="x">✕</span></div>
+ <div class="body">
+  <div class="left">
+   <div class="sec">Find</div>
+   <div class="block"><b>Line across the myotube</b>
+    <p><b>Click</b> in a myotube: the app suggests both edges.</p>
+    <p><b>Drag</b> a line: you set the edges yourself.</p>
+    <p>Click a line to remove it.</p></div>
+   <p class="hint">Measure at a place without a nucleus. No model runs, and File › Segmentation is switched off for this study.</p>
+  </div>
+  <div class="right">
+   <div class="ph">Lines on this image <span>Well1_20x_003 ▾</span></div>
+   <svg class="img" viewBox="0 0 560 250" role="img" aria-label="Example image with two width lines">
+    <g stroke="var(--fg2)" stroke-linecap="round" fill="none" opacity=".35"><path d="M-20 70C150 50 330 120 590 80" stroke-width="46"/><path d="M-20 200C180 210 360 150 590 185" stroke-width="34"/></g>
+    <g stroke="var(--warn)" stroke-width="2.5"><path d="M205 62L199 108"/><path d="M401 156L408 189"/></g>
+    <g fill="var(--fg)" font-size="12" font-weight="700"><text x="209" y="122">17.6 µm</text><text x="414" y="206">12.9 µm</text></g>
+   </svg>
+  </div>
+ </div>
+ <div class="ft"><span class="sp">Nothing to set here.</span><span class="btn">Close</span></div>
+</div>
+
+<div class="cap"><b>D. Measure bei Myotuben.</b> Ein Baustein „Width“. Die Pixelgröße steht jetzt dort, wo sie gebraucht wird. <span class="new">NEU</span></div>
+<div class="ndv">
+ <div class="hd"><b>Measure</b><span class="x">✕</span></div>
+ <div class="body">
+  <div class="left">
+   <div class="sec">Width</div>
+   <div class="block"><b>Width</b><p>Length of each line in µm.</p></div>
+   <div class="sec">Pixel size</div>
+   <div class="field">Study value<span class="inp">0.382 µm/px</span></div>
+   <p class="hint">A size stored in the image file counts first. This value is used for files without one. If both are missing, the value from Settings › Display on this computer is used, else widths stay in px.</p>
+  </div>
+  <div class="right">
+   <div class="ph">Preview <span>Well1_20x_003 ▾</span></div>
+   <table><tr><th>Line</th><th>Found by</th><th>Width</th><th>Pixel size from</th></tr>
+    <tr><td>1</td><td>click</td><td class="n">17.6 µm</td><td>study</td></tr>
+    <tr><td>2</td><td>hand</td><td class="n">12.9 µm</td><td>study</td></tr></table>
+  </div>
+ </div>
+ <div class="ft"><span class="sp">A new pixel size changes the µm in the next export.</span><span class="btn">Cancel</span><span class="btn p">Save</span></div>
+</div>
+
+<div class="cap"><b>Außerdem <span class="new">NEU</span></b></div>
+<ul>
+ <li>„Segmentation“ bei Zellen und Kernen bekommt das Feld „Edge margin“ (heute 5 px, nur im alten Editor änderbar): Was so nah am Bildrand liegt, zählt nicht.</li>
+<li>Der Ein/Aus-Schalter in den Stationsfenstern entfällt: Er hat am Ergebnis nichts geändert, aber alte Reviews als veraltet markiert.</li>
+ <li>„Export“ einer Myotuben-Studie schreibt <code>widths.csv</code> und <code>settings.json</code>, keine leeren Zelltabellen.</li>
+ <li>Review-Pakete bringen die Linien des Reviewers zurück, mit dessen Namen in der Tabelle.</li>
+ <li>„Workflow Steps…“ (der alte Editor) verschwindet aus dem Menü File.</li>
+</ul>
+
+<script>
+const ic={images:'<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l5-5 4 4 2-2 3 3"/>',
+ detect:'<circle cx="9" cy="10" r="4"/><circle cx="15.5" cy="14.5" r="3.5"/>',prob:'<path d="M4 18c3-9 5-12 8-12s5 3 8 12"/>',
+ review:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',labels:'<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
+ measure:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',export:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'};
+const names=[["images","Import"],["detect","Segmentation"],["prob","Probability"],["review","Review"],["labels","Labels"],["measure","Measure"],["export","Export"]];
+function chain(id,rows){document.getElementById(id).innerHTML=rows.map(([sum,off,note],i)=>{const[k,n]=names[i];
+ return (i?'<div class="wire"></div>':'')+`<div class="cell"><div class="node${off?' off':''}"><svg viewBox="0 0 24 24">${ic[k]}</svg><b>${n}</b><i>${sum}</i></div><div class="under">${note||''}</div></div>`}).join('')}
+chain('ki67',[["1 folder"],["InstanSeg"],["not available yet",1,"off"],["3 rounds"],["Ki67, Image quality"],["Area, Diameter, OD, Knee"],["3 tables"]]);
+chain('myo',[["1 folder"],["Line"],["not for lines",1,"does not apply"],["by hand, no rounds"],["Image quality"],["Width"],["Widths table"]]);
+function mode(m){document.body.classList.toggle('dark',m==='dark');document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>mode(b.dataset.m));
+if(location.hash==='#dark')mode('dark');
+</script>
+</body></html>
