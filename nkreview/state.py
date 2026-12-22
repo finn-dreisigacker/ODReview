@@ -130,6 +130,7 @@ class Review:
     notes: dict = field(default_factory=dict)
     note: str = ""
     marks: list = field(default_factory=list)           # comment circles: {"x", "y", "r", "text"}, image px
+    widths: list = field(default_factory=list)          # myotube widths (test): {"x0","y0","x1","y1","auto"}, image px
     classification: str = ""                         # include / maybe / exclude set in the review; '' = start value
     workflow: str = ""                                  # Pipeline.fingerprint() it was made with; "" = unknown
     counted: bool | None = None                         # E: counts toward the results; None = objective default

@@ -6,9 +6,13 @@
   images.csv        one row per exported image: meta + counts (confirmed / not a nucleus / unsure /
                     open / excluded, pale and drawn among the confirmed, OD and positive share of
                     the confirmed); an image without confirmed nuclei stays in with zeros
+                    summary and images: per label group <group>_n_<class>, _share_<class> and _open,
+                    from the reviewer's class, never the rule's proposal
   settings.json     the study incl. every parameter + app version
   overlays/*.png    contours, I₀ fields and the OD per image
   nk_export.xlsx    the three tables as sheets
+  widths.csv        myotube widths (test), one row per line, every image that has one –
+                    reviewed or not, counted or not (only written when there is one)
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import numpy as np
 from . import __version__
 from .classes import class_keys, effective_schema
 from .analysis import STATUS_KEPT, ImageResult, analyze, count_image
+from .presets import MYOTUBE
 from .state import Review, load_image
 from .study import META_ROLES, ROLE_COLUMNS, ROLE_IMAGE_NUM, ImageInfo, Study, image_class, is_counted
 
@@ -52,7 +57,24 @@ def overlay_png(img: np.ndarray, res: ImageResult, path: Path, field_size: int) 
     im.save(path)
 
 
-def summarize(cells: list[dict], schema: dict | None = None) -> list[dict]:
+def label_counts(rows: list[dict], groups: list[dict]) -> dict:
+    """Per label group: objects per judged class, its share of the judged ones, and how many are not
+    judged yet. The rule's proposal is not counted (cells.csv has it as <group>_rule)."""
+    out = {}
+    for g in groups:
+        if g["applies_to"] != "object":
+            continue
+        k = g["key"]
+        final = [r[f"{k}_final"] for r in rows if r.get(f"{k}_final")]
+        for c in g["classes"]:
+            n = final.count(c["key"])
+            out[f"{k}_n_{c['key']}"] = n
+            out[f"{k}_share_{c['key']}"] = round(n / len(final), 4) if final else None
+        out[f"{k}_open"] = len(rows) - len(final)
+    return out
+
+
+def summarize(cells: list[dict], schema: dict | None = None, label_groups: list[dict] = ()) -> list[dict]:
     """Per subject × group × timepoint × cell type × marker over the kept cells the
     reviewer confirmed – an unchecked cell never enters a mean."""
     groups: dict = {}
@@ -79,6 +101,7 @@ def summarize(cells: list[dict], schema: dict | None = None) -> list[dict]:
         for k in class_keys(schema):
             n = sum(c.get("class") == k for c in cs)
             out[-1][f"n_{k}"], out[-1][f"share_{k}"] = n, round(n / len(cs), 4)
+        out[-1].update(label_counts(cs, label_groups))
     return out
 
 
@@ -167,6 +190,34 @@ def measure_rows(study: Study, info: ImageInfo, img: np.ndarray, res: ImageResul
     return out
 
 
+def width_rows(info: ImageInfo, rv: Review, study_um: float = 0.0) -> list[dict]:
+    """study_um: a myotube study's own µm/px, for files that carry none."""
+    from .segment import image_pixel_size
+    from .width import length_px
+    if not rv.widths:
+        return []
+    um = image_pixel_size(info.path) or study_um or float(_recall_um() or 0.0)
+    meta = {ROLE_COLUMNS[r]: info.meta.get(r, "") for r in META_ROLES if r != ROLE_IMAGE_NUM}
+    rows = []
+    for k, m in enumerate(rv.widths, start=1):
+        n = length_px(m)
+        rows.append({**meta, "image_no": info.meta.get(ROLE_IMAGE_NUM, ""),
+                     "image": info.path.relative_to(info.folder).as_posix(), "line": k,
+                     "x0": m["x0"], "y0": m["y0"], "x1": m["x1"], "y1": m["y1"], "auto": bool(m.get("auto")),
+                     "width_px": round(n, 2), "um_per_px": um or None,
+                     "width_um": round(n * um, 2) if um else None})
+    return rows
+
+
+def _recall_um():
+    """Settings › Display: pixel size for files without one (app.json), as the review uses it."""
+    from .paths import app_support_dir
+    try:
+        return json.loads((app_support_dir() / "app.json").read_text("utf-8")).get("width_um_px")
+    except (OSError, ValueError):
+        return None
+
+
 def _r(v):
     return round(float(v), 4) if isinstance(v, (int, float, np.floating, np.integer)) and v is not None else v
 
@@ -179,13 +230,17 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
     base = Path(study.folders[0]) if study.folders else Path.home()
     out = base / "outputs" / f"nkreview_{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}"
     (out / "overlays").mkdir(parents=True, exist_ok=True)
-    cells, per_image, notes = [], [], []
+    cells, per_image, notes, widths = [], [], [], []
     schema = effective_schema(study.settings)
     skipped = 0
+    myotubes = study.object_type == MYOTUBE
     for i, info in enumerate(images):
         if progress:
             progress(i, len(images), info.path.name)
         rv = Review.load(info.folder, info.path)
+        widths += width_rows(info, rv, study.settings.cellpose.pixel_size if myotubes else 0.0)
+        if myotubes:
+            continue                                        # nothing segmented: no cells to measure
         if (only_reviewed and not rv.reviewed) or not is_counted(info, rv, study.settings):
             skipped += 1                                    # ⊘ (E / objective default) never exported
             continue
@@ -202,6 +257,7 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
         img_cols = measure_rows(study, info, img, res, rv)
         per_image.append({**meta, "image_no": info.meta.get(ROLE_IMAGE_NUM, ""), "image": rel,
                           "folder": str(info.folder), "reviewed": rv.reviewed, **count_image(res.rows, schema),
+                          **label_counts([r for r in res.rows if r.get("decision") == "confirmed"], study.label_groups),
                           **img_cols})
         for r in res.rows:
             if r["status"] != STATUS_KEPT and not with_excluded:
@@ -214,10 +270,12 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
     if progress:
         progress(len(images), len(images), "")
     df = pd.DataFrame(cells)
-    summary = pd.DataFrame(summarize(cells, schema))
+    summary = pd.DataFrame(summarize(cells, schema, study.label_groups))
     imgs = pd.DataFrame(per_image)
     agree = pd.DataFrame(agreement_rows(study))
     df.to_csv(out / "cells.csv", index=False)
+    if widths:
+        pd.DataFrame(widths).to_csv(out / "widths.csv", index=False)
     if len(agree):
         agree.to_csv(out / "agreement.csv", index=False)
     imgs.to_csv(out / "images.csv", index=False)
@@ -238,6 +296,6 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
     (out / "settings.json").write_text(json.dumps(info, indent=2, ensure_ascii=False), "utf-8")
     kept = sum(c["status"] == STATUS_KEPT for c in cells)
     confirmed = sum(bool(c.get("confirmed")) for c in cells)
-    return {"folder": out, "n_cells": kept, "n_confirmed": confirmed, "n_rows": len(cells),
+    return {"folder": out, "n_cells": kept, "n_confirmed": confirmed, "n_rows": len(cells), "n_widths": len(widths),
             "n_images": len(images) - skipped,
             "skipped": skipped, "notes": notes}

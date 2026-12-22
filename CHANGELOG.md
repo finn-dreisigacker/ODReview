@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **New study in one window:** choose NK cells, Tregs, Ki67 nuclei or myotubes and the image folder; “Find and review” starts at once. All settings stay under “Advanced settings”. Ki67 brings the grades 0 to 3+, Tregs FoxP3 positive/negative; the cut-offs are starting values, not calibrated.
+- **Your classes in the summary:** summary.csv and images.csv count the reviewer's class per label group, with the number still open.
+- **Myotube studies** have the width tool on and their own pixel size.
+
 ## 0.11.0 — 2026-10-29
 
 - **Objective from the image file:** µm/px and objective (20×, 10×, 2.5×) are read from the TIFF's XMP (Jenoptik GRYPHAX). InstanSeg runs at each image's own pixel size; the old high/low presets (0.25/0.45 µm/px, 15–30 % off) are only a fallback for files without it.

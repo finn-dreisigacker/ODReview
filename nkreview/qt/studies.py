@@ -220,6 +220,7 @@ class StudyPicker(QDialog):
         self.setWindowTitle("Studies")
         fit_to_screen(self, 1080, 720)
         self.chosen: Study | None = None
+        self.find_now = False                   # a new study: the main window finds its objects at once
         self._selected: _StudyCard | None = None
         self.cards: list[_StudyCard] = []
         v = QVBoxLayout(self); v.setContentsMargins(36, 28, 36, 22); v.setSpacing(16)
@@ -268,8 +269,7 @@ class StudyPicker(QDialog):
             grid.setColumnStretch(c, 1)
         grid.setRowStretch(len(studies) // cols + 1, 1)
         if not studies:
-            empty = QLabel("No study yet.\nCreate one with “+ New study”: choose folders, map the file names, "
-                           "set the measurement – or start from a template.")
+            empty = QLabel("No study yet.\nCreate one with “+ New study”: choose what to measure and where the images are.")
             empty.setAlignment(Qt.AlignCenter); empty.setObjectName("caption")
             grid.addWidget(empty, 0, 0, 1, cols)
         self.area.setWidget(holder)
@@ -304,9 +304,11 @@ class StudyPicker(QDialog):
             self.accept()
 
     def new_study(self) -> None:
-        w = StudyWizard(self)
+        from .new_study import NewStudy
+        w = NewStudy(self)
         if w.exec() == QDialog.Accepted:
-            self._fill(w.study.file)
+            self.chosen, self.find_now = Study.load(w.study.path), True
+            self.accept()
 
     def edit_study(self) -> None:
         st = self._current()
@@ -322,7 +324,7 @@ class StudyPicker(QDialog):
             return
         name, ok = QInputDialog.getText(
             self, "Save as template",
-            "Template name (target, file-name scheme and every measurement setting –\n"
+            "Template name (target, classes, file-name scheme and every measurement setting –\n"
             "not the study name, folders or groups):", text=st.name)
         name = name.strip()
         if not ok or not name:
@@ -928,7 +930,7 @@ class StudyForm:
 
 
 class StudyWizard(StudyForm, QDialog):
-    """'New study' in four steps."""
+    """Every setting of a study in four steps: "Advanced settings" of the new-study window."""
     STEPS = ["1  Folders and target", "2  File names", "3  Measurement", "4  Done"]
 
     def __init__(self, parent=None, study: Study | None = None):
@@ -1528,6 +1530,21 @@ class StudySettings(StudyForm, QDialog):
         row = QHBoxLayout(); row.addWidget(QLabel("Opacity:")); row.addWidget(alpha, 1); row.addWidget(pct)
         box = QWidget(); box.setLayout(row)
         self._card(v, fill, box)
+        # Myotube width: a test, off by default (app-wide, app.json)
+        tool = QCheckBox("Myotube width – tool 4 (test)"); tool.setChecked(bool(_recall("width_tool")))
+        auto = QCheckBox("A click finds the edges by itself (test)"); auto.setChecked(bool(_recall("width_auto")))
+        um = QDoubleSpinBox(); um.setRange(0, 10); um.setDecimals(3); um.setSingleStep(0.01)
+        um.setSpecialValueText("px only"); um.setValue(float(_recall("width_um_px") or 0)); um.setSuffix(" µm/px")
+        tool.toggled.connect(lambda c: (_remember(width_tool=c), auto.setEnabled(c), um.setEnabled(c)))
+        auto.toggled.connect(lambda c: _remember(width_auto=c))
+        um.valueChanged.connect(lambda x: _remember(width_um_px=x))
+        auto.setEnabled(tool.isChecked()); um.setEnabled(tool.isChecked())
+        row = QHBoxLayout(); row.addWidget(QLabel("Pixel size if the file has none:")); row.addWidget(um, 1)
+        box = QWidget(); box.setLayout(row)
+        self._card(v, QLabel("<b>Myotube width (test)</b>"), tool, auto, box,
+                   QLabel("Drag a line across a myotube where it has no nucleus. With the second box a click "
+                          "is enough. A click on a line removes it. Exported as widths.csv.",
+                          objectName="tileSub", wordWrap=True))
 
     def _page_templates(self, v: QVBoxLayout) -> None:
         b = QPushButton("Save as template …"); b.clicked.connect(self._save_template)

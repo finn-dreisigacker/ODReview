@@ -5,11 +5,7 @@ Derived from ErysReview @ 3cacb26 (Qt interface, look, installer) – the measur
 
 ## Workflow
 
-1. **Choose or create a study.** The “New study” assistant has four steps:
-   - **Folders and target:** optional template, name, one or more image folders (shown as a tree with sub-folders and images), target *whole cell* (NK) or *nucleus* (e.g. C2C12 Ki67).
-   - **File names:** delimiters and one role per name part (subject, group, timepoint, cell type, marker, date, image no., ignore) with a live preview; files with a different number of parts are listed first in red. Dates (2026-08-27, 27.08.2026, 10.02.26) always stay one part.
-   - **Measurement:** grey value, I₀ rule, contour, cut-offs, groups per subject.
-   - **Done.**
+1. **Choose or create a study.** “New study” asks two things: what to measure (NK cells, Tregs, Ki67 nuclei, myotubes, or a saved template) and where the images are. The choice brings settings and classes (`nkreview/presets.py`); file names are only asked about when the subjects are not clear from them. “Find and review” saves the study and starts the segmentation (myotubes: the width tool). “Advanced settings” opens every setting in four steps: folders and target, file names, measurement, done.
 2. **Segmentation runs in the background** (Cellpose for whole cells, InstanSeg for nuclei), the image on screen first.
 3. **Review:** image tree by timepoint · subject, filter by marker. Per cell: OD, I₀ fields, OD map, radial profile and the distribution of pixel OD. Discard cells, draw contours, move or redraw I₀ fields; Enter marks an image as reviewed.
 4. **Export:** `outputs/nkreview_<time>/` in the study's first folder.
@@ -42,7 +38,7 @@ Open: the macro from Appendix E. Until then ImageJ's default grey conversion is 
 | File | Content |
 |---|---|
 | `cells.csv` | one row per cell (long format for R): `subject`, `group`, `timepoint`, `cell_type`, `marker`, `date`, `image_no`, `image`, `status` (kept / discarded / excluded) + `reason`, `confirmed`, `od`, `i0`, `i0_field1…3`, `i0_ok`, `i0_background`, `i0_dev_pct`, `i0_field_spread_pct`, `positive`, pixel OD statistics, `profile_r1…r5`, `dab_od_mean`, `total_od_mean`, `debris_suspect`, `contour` |
-| `summary.csv` | subject × group × timepoint × cell type × marker: `n_images`, `n_cells`, `od_mean`/`od_sd`/`od_median`, `n_positive`, `share_positive` (kept cells only) |
+| `summary.csv` | subject × group × timepoint × cell type × marker: `n_images`, `n_cells`, `od_mean`/`od_sd`/`od_median`, `n_positive`, `share_positive` (kept cells only); per label group `<group>_n_<class>`, `<group>_share_<class>` (of the judged ones) and `<group>_open`, from the reviewer's class |
 | `settings.json` | the study with every parameter, app version, export options |
 | `overlays/` | PNG per image: contours by status, I₀ fields, OD |
 | `nk_export.xlsx` | both tables as sheets |

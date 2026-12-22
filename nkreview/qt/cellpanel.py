@@ -378,7 +378,7 @@ class CellPanel(QWidget):
         meas = rule.get("measure", "")
         v = values.get(meas)
         bound = next((b.get("min") for b in rule.get("bounds", []) if b["class"] == cls), None)
-        name = tr(ROW_MEASURES.get(meas, meas))
+        name = tr({"od_mean": "OD", **ROW_MEASURES}.get(meas, meas))
         if v is None:
             return tr("Proposed")
         if bound is not None:

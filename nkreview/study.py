@@ -608,6 +608,8 @@ class Template:
     delimiters: list = field(default_factory=lambda: [" ", "_"])
     roles: list = field(default_factory=list)
     settings: Settings = field(default_factory=Settings)
+    label_groups: list = field(default_factory=list)
+    object_type: str = ""                             # "" = follows the target (templates before the presets)
     description: str = ""
     created_at: str = ""
     file: str = ""
@@ -621,6 +623,7 @@ class Template:
         import copy
         return cls(name=name, target=study.target, delimiters=list(study.delimiters),
                    roles=list(study.roles), settings=copy.deepcopy(study.settings),
+                   label_groups=copy.deepcopy(study.label_groups), object_type=study.object_type,
                    description=description)
 
     def apply_to(self, study: "Study") -> None:
@@ -629,6 +632,8 @@ class Template:
         study.delimiters = list(self.delimiters)
         study.roles = list(self.roles)
         study.settings = copy.deepcopy(self.settings)
+        study.label_groups = copy.deepcopy(self.label_groups)
+        study.object_type = self.object_type or ("nucleus" if self.target == TARGET_NUCLEUS else "cell")
 
     def save(self) -> None:
         self.file = self.file or f"{_slug(self.name)}.json"
@@ -647,6 +652,7 @@ class Template:
         return cls(name=d.get("name", Path(path).stem), target=d.get("target", TARGET_CELL),
                    delimiters=list(d.get("delimiters", [" ", "_"])), roles=list(d.get("roles", [])),
                    settings=Settings.from_dict(d.get("settings", {})),
+                   label_groups=list(d.get("label_groups") or []), object_type=d.get("object_type", ""),
                    description=d.get("description", ""), created_at=d.get("created_at", ""),
                    file=Path(path).name)
 

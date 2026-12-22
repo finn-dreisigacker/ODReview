@@ -407,6 +407,7 @@ QFrame#studyCard[selected="true"] {{ border: 2px solid {T['accent_primary']}; }}
 QLabel#lastOpened {{ color: {T['accent_primary']}; font-size: 11px; }}
 QLabel#dropHint {{ color: {T['accent_primary']}; background: {T['accent_soft']}; border: 2px dashed {T['accent_primary']}; border-radius: 10px; font-weight: 600; }}
 QFrame#choiceCard {{ background: {T['panel_bg']}; border: 1px solid {T['border']}; border-radius: 10px; }}
+QFrame#choiceCard:focus {{ border: 2px dashed {T['accent_primary']}; }}
 QFrame#choiceCard[on="true"] {{ border: 2px solid {T['accent_primary']}; background: {T['accent_soft']}; }}
 QFrame#choiceCard QLabel, QFrame#choiceCard QRadioButton {{ background: transparent; }}
 QFrame#probeBox {{ background: {T['sidebar_bg']}; border-radius: 10px; }}

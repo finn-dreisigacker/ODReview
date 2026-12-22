@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QGraphicsSimpleTextItem, QGraphicsView,
 )
 
-TOOL_SELECT, TOOL_DRAW, TOOL_ROI, TOOL_NOTE = "select", "draw", "roi", "note"
+TOOL_SELECT, TOOL_DRAW, TOOL_ROI, TOOL_NOTE, TOOL_WIDTH = "select", "draw", "roi", "note", "width"
 # One meaning per colour; the legend under the image uses the same table.
 CONTOUR_COLORS = {"keep": "#1B7A4D", "open": "#FFFFFF", "halo": "#2B2F36", "gone": "#8A8F99",
                   "sel": "#2161D9", "warn": "#C77A12", "roi": "#2161D9", "field": "#6A4FC4",
@@ -98,6 +98,8 @@ class ImageView(QGraphicsView):
     markDrawn = Signal(float, float, float)   # tool "Note" next to cells: a new comment circle x, y, r
     markClicked = Signal(int)                 # tool "Note" on an existing comment circle (index)
     proposalClicked = Signal(int)             # review round 2: a pale candidate (index)
+    widthDrawn = Signal(float, float, float, float)   # tool "Width": a line dragged across a myotube
+    widthClicked = Signal(float, float)       # tool "Width": a plain click (find the edges / remove a line)
     moved = Signal()                          # zoomed or scrolled: the decision pill follows
 
     def __init__(self, parent=None):
@@ -133,6 +135,10 @@ class ImageView(QGraphicsView):
         self._badges: list = []                         # scene points of the circles' numbers
         self._mark_start: QPointF | None = None
         self._mark_temp = None
+        self._width_items: list = []
+        self._widths: list = []
+        self._width_start: QPointF | None = None
+        self._width_temp = None
         self.fields_visible = True
         self._tool = TOOL_SELECT
         self._drag_start: QPointF | None = None
@@ -330,6 +336,8 @@ class ImageView(QGraphicsView):
             it.setVisible(on)
 
     def set_contours_visible(self, on: bool) -> None:
+        for it in self._width_items:
+            it.setVisible(on)
         self.contours_visible = on
         for it in self._mark_items + [it for _, it in self._prop_items]:
             it.setVisible(on)
@@ -367,6 +375,38 @@ class ImageView(QGraphicsView):
             for it in (under, over, badge):
                 it.setZValue(6); it.setVisible(self.contours_visible)
                 self._mark_items.append(it)
+
+    def set_widths(self, widths: list, um_per_px: float = 0.0) -> None:
+        """Myotube widths (test): a yellow line with its length beside it."""
+        from ..width import label
+        for it in self._width_items:
+            self.scene().removeItem(it)
+        self._width_items, self._widths = [], list(widths)
+        rim = QPen(QColor(self.colors["halo"]), 4.5); rim.setCosmetic(True)
+        line = QPen(QColor("#F2C230"), 2.0); line.setCosmetic(True)
+        f = QFont(); f.setPointSize(11); f.setBold(True)
+        for m in widths:
+            a, b = QPointF(m["x0"], m["y0"]), QPointF(m["x1"], m["y1"])
+            items = [self.scene().addLine(a.x(), a.y(), b.x(), b.y(), rim),
+                     self.scene().addLine(a.x(), a.y(), b.x(), b.y(), line)]
+            t = QGraphicsSimpleTextItem(label(m, um_per_px)); t.setFont(f)
+            t.setBrush(QBrush(QColor("#F2C230"))); t.setPen(QPen(QColor(self.colors["halo"]), 0.6))
+            t.setFlag(QGraphicsSimpleTextItem.ItemIgnoresTransformations); t.setPos(b + QPointF(4, 4))
+            self.scene().addItem(t); items.append(t)
+            for it in items:
+                it.setZValue(7); it.setVisible(self.contours_visible)
+            self._width_items += items
+
+    def width_at(self, x: float, y: float) -> int:
+        """Index of the width line within 6 screen px of x, y, else -1."""
+        slack = 6 * self._view[2]
+        for k, m in enumerate(self._widths):
+            ax, ay, bx, by = m["x0"], m["y0"], m["x1"], m["y1"]
+            L2 = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
+            u = min(max(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2, 0.0), 1.0)
+            if (x - ax - u * (bx - ax)) ** 2 + (y - ay - u * (by - ay)) ** 2 <= slack * slack:
+                return k
+        return -1
 
     def badge_point(self, k: int):
         """Viewport px of comment circle k's number."""
@@ -463,6 +503,12 @@ class ImageView(QGraphicsView):
                 self._mark_temp = self.scene().addEllipse(QRectF(pos, pos), self._mark_pens()[1])
                 self._mark_temp.setZValue(6)
             return
+        if e.button() == Qt.LeftButton and self._tool == TOOL_WIDTH:
+            self._width_start = pos
+            pen = QPen(QColor("#F2C230"), 2); pen.setCosmetic(True)
+            self._width_temp = self.scene().addLine(pos.x(), pos.y(), pos.x(), pos.y(), pen)
+            self._width_temp.setZValue(7)
+            return
         if e.button() == Qt.LeftButton and self._tool == TOOL_ROI:
             self._drag_start = pos
             pen = QPen(QColor(self.colors["roi"]), 2, Qt.DashLine); pen.setCosmetic(True)
@@ -516,6 +562,10 @@ class ImageView(QGraphicsView):
         if self._temp_rect is not None:
             self._temp_rect.setRect(QRectF(self._drag_start, pos).normalized())
             return
+        if self._width_temp is not None:
+            a = self._width_start
+            self._width_temp.setLine(a.x(), a.y(), pos.x(), pos.y())
+            return
         if self._mark_temp is not None:
             r = (pos - self._mark_start).manhattanLength()
             c = self._mark_start
@@ -538,6 +588,15 @@ class ImageView(QGraphicsView):
             else:                                   # a click without moving: an ordinary select
                 self._offset_field(k, 0, 0)
                 self.cellClicked.emit(self.cell_at(pos.x(), pos.y()))
+            return
+        if self._width_temp is not None:
+            a, b = self._width_start, self.mapToScene(e.position().toPoint())
+            self.scene().removeItem(self._width_temp)
+            self._width_temp, self._width_start = None, None
+            if (b - a).manhattanLength() >= 6 * self._view[2]:     # dragged: a line by hand
+                self.widthDrawn.emit(a.x(), a.y(), b.x(), b.y())
+            else:
+                self.widthClicked.emit(a.x(), a.y())
             return
         if self._mark_temp is not None:
             c = self._mark_start

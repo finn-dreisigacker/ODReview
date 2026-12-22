@@ -25,13 +25,14 @@ RAIL = (("Decide", (("approve", "check", "Approve", "C", "railApprove", False),
         ("Edit", (("select", "select", "Select", "1", "", True),
                   ("draw", "draw", "Draw", "2", "", True),
                   ("note", "note", "Note", "3", "", True),
+                  ("width", "width", "Width", "4", "", True),       # test, hidden unless on in Settings › Display
                   ("delete", "trash", "Delete", "Del", "", False))),
         ("View", (("contrast", "contrast", "Contrast", "K", "railContrast", True),
                   ("outlines", "outline", "Outlines", "O", "railContrast", True),
                   ("fields", "fields", "I₀ fields", "I", "railContrast", True),
                   ("split", "panel", "Split", "V", "", True),
                   ("fit", "fit", "Fit", "F", "", False))))
-TOOLS = ("select", "draw", "note")
+TOOLS = ("select", "draw", "note", "width")
 
 
 class Job(QThread):
