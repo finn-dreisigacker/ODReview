@@ -5,6 +5,18 @@
 - **New study in one window:** choose NK cells, Tregs, Ki67 nuclei or myotubes and the image folder; “Find and review” starts at once. All settings stay under “Advanced settings”. Ki67 brings the grades 0 to 3+, Tregs FoxP3 positive/negative; the cut-offs are starting values, not calibrated.
 - **Your classes in the summary:** summary.csv and images.csv count the reviewer's class per label group, with the number still open.
 - **Myotube studies** have the width tool on and their own pixel size.
+- **One click measures a whole myotube:** the app follows the tube and sets 4 width lines along it (Study › Measure: positions per myotube and myotubes per image). A click selects, dragging slides a line or moves one edge, Del or Backspace deletes, Esc deselects; draw lines by hand where nothing is found. A click on a line no longer removes it. Short tubes are marked “check”.
+- **The app finds myotubes itself:** File › Segmentation (and “Find and review”) looks for the planned number in every image; your own count towards it. Proposals have a dashed number; delete wrong ones, click missing ones, finishing the image confirms the rest. “Compute again” replaces only proposals you have not changed, and deleted ones do not come back. The program finds short, blurred and vacuolated myotubes less often than long, sharp ones, so check the proposals. New myotube studies take all myotubes the program finds (“all found”, or 1 to 30 per image); existing studies keep their number. widths.csv gains “chosen_by”, widths_images.csv “n_program”; “reviewed images only” and review packages leave unconfirmed proposals out.
+- **Myotube scale and length:** Study › Measure and “New study” take the pixel size as px/µm (as Fiji reports it) or µm/px, with a 100 µm line to compare. “Minimum length” (µm) sets the shortest myotube that is proposed and below which yours are marked “check”; empty means 20 % of the image width. After a change of these settings, images already computed count as “to compute” again. An older app version reads “all found” as “not set”.
+- **Found layer (I)** in myotube studies: a band from the first to the last width line of each myotube; only the lines are measured, the band is interpolated.
+- **Widths card** beside the image with each myotube's mean and the image's mean over the myotubes; the tool rail shows only what works on lines.
+- **Export:** widths.csv gains “myotube” and “check”; the new widths_images.csv has one row per image and person.
+- **The workflow chain shows only what runs.** A myotube study reads Line, by hand, Width, Widths table. Probability says it is not available yet, and OD is always listed. The on/off switches in the station windows are gone: they changed no result.
+- **“2 rounds” now takes effect** in studies made from a template; before, they were reviewed in 3.
+- **The old step editor (File › Workflow Steps…) is gone.** Everything it set about a study is in the stations or in Settings. The edge margin, “Segment” and “Count by default” per objective are in Segmentation; “Positive above OD” is in Labels, also with a class rule. Whether a study measures whole cells or nuclei is chosen when it is created.
+- **Myotube export** writes widths.csv and settings.json only, no empty cell tables.
+- **Widths come back in review packages**, each line with the reviewer's name in widths.csv. Blind packages are sent without lines. A reviewer deleting one of your lines does not remove it for you.
+- **Update both sides before sharing myotube widths:** an older app version silently drops the returned lines, or keeps them without myotube number and path.
 
 ## 0.11.0 — 2026-10-29
 

@@ -21,7 +21,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 
 from ..i18n import tr
 from ..pipeline import stations as stn
+from ..width import ALL_FOUND, SHORT as SHORTEST
 from .icons import pixmap
+from .pixel_size import PixelSize
 from .style import T
 
 MEASURE_GROUPS = (("Shape", ("area", "diameter_eq", "perimeter", "radius_eq", "axis_major", "axis_minor",
@@ -101,6 +103,24 @@ def _spin(value: float, lo: float, hi: float, dec: int = 1, step: float = 0.5, s
     s = QDoubleSpinBox(decimals=dec, minimum=lo, maximum=hi, singleStep=step, suffix=suffix)
     s.setValue(float(value or 0)); s.setFixedWidth(112); s.setAlignment(Qt.AlignRight)
     return s
+
+
+def _scale_picture(img, um: float) -> QPixmap:
+    """The image with a line of 100 µm at the lower right, to hold against a scale bar in it."""
+    pm = _qpix(img if img.ndim == 3 else np.dstack([img] * 3))
+    if um:
+        unit = max(2, pm.width() // 300)
+        right, y = pm.width() - unit * 6, pm.height() * 0.86           # above where a camera puts its bar
+        left = max(unit * 6, right - 100 / um)          # longer than the picture: cut, the note says the length
+        qp = QPainter(pm)
+        for colour, width in ((T()["panel_bg"], unit * 3), (T()["accent_warn"], unit)):
+            qp.setPen(QPen(QColor(colour), width)); qp.drawLine(QPointF(left, y), QPointF(right, y))
+        f = qp.font(); f.setPixelSize(unit * 7); f.setBold(True); qp.setFont(f)
+        text = QPainterPath()
+        text.addText(QPointF(right - unit * 30, y - unit * 4), f, "100 µm")
+        qp.strokePath(text, QPen(QColor(T()["panel_bg"]), unit * 3)); qp.fillPath(text, QColor(T()["accent_warn"]))
+        qp.end()
+    return pm
 
 
 def _combo(items: list[tuple[str, str]], current) -> QComboBox:
@@ -323,7 +343,6 @@ class StationView(QWidget):
         self.images = list(getattr(app, "images", None) or [])
         self.n_images = len(self.images)
         self._thread = None
-        st = {x["key"]: x for x in stn.stations(study)}[key]
         self.card = QFrame(self, objectName="stationCard")
         lay = QVBoxLayout(self.card); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         # header
@@ -332,11 +351,6 @@ class StationView(QWidget):
         ic = QLabel(); ic.setPixmap(pixmap(ICONS[key], T()["accent_primary"], 22)); h.addWidget(ic)
         h.addWidget(QLabel(tr(stn.LABELS[key]), objectName="stationTitle"))
         h.addStretch(1)
-        self._switchable = bool(st["nodes"]) and key != "images"   # nothing runs without importing
-        self.switch = Switch(st["enabled"]); self.switch.setVisible(self._switchable)
-        self.switch.setAccessibleName(tr("Switch this station on or off"))
-        self.switch.setToolTip(tr("Switch this station on or off"))
-        h.addWidget(self.switch)
         x = QToolButton(text="✕"); x.setProperty("class", "closeBtn"); x.setToolTip(tr("Close (Esc)"))
         x.setAccessibleName(tr("Close")); x.clicked.connect(self.cancel); h.addWidget(x)
         lay.addWidget(hd)
@@ -361,21 +375,21 @@ class StationView(QWidget):
         # footer
         ft = QFrame(objectName="stationFoot"); f = QHBoxLayout(ft); f.setContentsMargins(16, 10, 16, 10)
         self.warn = _hint("", warn=True); f.addWidget(self.warn, 1)
-        cancel = QPushButton(tr("Cancel")); cancel.clicked.connect(self.cancel)
+        cancel = self.cancel_btn = QPushButton(tr("Cancel")); cancel.clicked.connect(self.cancel)
         save = QPushButton(tr("Save")); save.setProperty("class", "primary"); save.clicked.connect(self.save)
         self.save_btn = save
         f.addWidget(cancel); f.addWidget(save)
         lay.addWidget(ft)
 
         self._apply = []                           # f(study): writes this station's settings into a copy
-        self._values = getattr(self, f"_build_{key}")()
+        build = getattr(self, f"_build_line_{key}", None) if stn.is_line(study) else None
+        self._values = (build or getattr(self, f"_build_{key}"))()
         if not getattr(self, "_fill_left", False):
             self.left.addStretch(1)
         self._fit_left()
-        self._start = (copy.deepcopy(self._values()), self.switch.isChecked(), self._settings_dict())
-        self.switch.toggled.connect(self._update_warn)
+        self._start = (copy.deepcopy(self._values()), self._settings_dict())
         if ro:
-            sc.widget().setEnabled(False); self.switch.setEnabled(False)
+            sc.widget().setEnabled(False)
             save.hide(); cancel.setText(tr("Close"))
         self.setFocusPolicy(Qt.StrongFocus)
 
@@ -716,16 +730,29 @@ class StationView(QWidget):
         self.left.addWidget(_hint(tr("Drag changes the rank; the tick switches a model off without removing it. "
                                      "Where two find the same object, the higher rank's contour counts.")))
         self.left.addWidget(_section("For all models"))
+        from ..study import objective_rule
         self.sizes = {}
         for o in sorted({i.objective for i in self.images if i.objective}):
             rule = w.settings.objectives.get(o, {})
             lo, hi = _spin(rule.get("min_d", 0), 0, 200), _spin(rule.get("max_d", 0), 0, 200)
             for sp in (lo, hi):
                 sp.setSpecialValueText(tr("off")); sp.valueChanged.connect(self._update_warn)
-            self.sizes[o] = (lo, hi)
+            on = objective_rule(w.settings, o)
+            seg, cnt = QCheckBox(tr("Segment")), QCheckBox(tr("Count by default"))
+            seg.setChecked(on["segment"]); cnt.setChecked(on["count"])
+            for cb in (seg, cnt):
+                cb.toggled.connect(self._update_warn)
+            self.sizes[o] = (lo, hi, seg, cnt)
             self.left.addWidget(_field(tr("Nucleus size {o}", o=o), "Ø", lo, "–", hi, "µm"))
+            self.left.addWidget(_field("", seg, cnt))
         if self.sizes:
-            self.left.addWidget(_hint(tr("“off” means no limit.")))
+            self.left.addWidget(_hint(tr("“off” means no limit. Without “Segment”, images of this objective are "
+                                         "not searched. Without “Count by default”, they are searched but stay "
+                                         "out of the results until you include one.")))
+        self.edge = QSpinBox(maximum=1000, value=s.edge_margin, suffix=" px"); self.edge.setSpecialValueText(tr("off"))
+        self.edge.setFixedWidth(112); self.edge.setAlignment(Qt.AlignRight)
+        self.left.addWidget(_field("Edge margin", self.edge))
+        self.left.addWidget(_hint(tr("Nuclei closer than this to the image edge are excluded and not reviewed.")))
         from ..segment import METHOD_CELLPOSE, METHOD_HYBRID, METHOD_THRESHOLD
         self.method = Segmented([(METHOD_CELLPOSE, "Model"), (METHOD_HYBRID, "Model + OD edge"),
                                  (METHOD_THRESHOLD, "OD threshold")], s.method)
@@ -741,20 +768,26 @@ class StationView(QWidget):
         self.left.addWidget(_advanced(
             _field("OD threshold", self.od_thr), _field("Debris flag", self.debris), _field("Pixel size", self.px),
             _field("Area without objective", self.amin), _field("… up to", self.amax)))
-        for x in (self.od_thr, self.debris, self.px, self.amin, self.amax):
+        for x in (self.od_thr, self.debris, self.px, self.amin, self.amax, self.edge):
             x.valueChanged.connect(self._update_warn)
 
         def apply(st):
             t = st.settings
-            for o, (lo, hi) in self.sizes.items():
-                rule = {k: v for k, v in t.objectives.get(o, {}).items() if k not in ("min_d", "max_d")}
+            for o, (lo, hi, seg, cnt) in self.sizes.items():
+                old = t.objectives.get(o)
+                rule = {k: v for k, v in (old or {}).items() if k not in ("min_d", "max_d")}
                 for k, sp in (("min_d", lo), ("max_d", hi)):
                     if sp.value():
                         rule[k] = round(sp.value(), 1)
-                t.objectives[o] = rule
+                for k, cb in (("segment", seg), ("count", cnt)):
+                    if k in rule or not cb.isChecked():           # on is the default: not stored
+                        rule[k] = cb.isChecked()
+                if rule or old is not None:
+                    t.objectives[o] = rule
             t.method, t.threshold = self.method.value(), round(self.od_thr.value(), 4)
             t.debris_h, t.cellpose.pixel_size = round(self.debris.value(), 4), round(self.px.value(), 3)
             t.min_cell_area, t.max_cell_area = self.amin.value(), self.amax.value()
+            t.edge_margin = self.edge.value()
         self._apply.append(apply)
         # preview
         self.run_btn = QPushButton(tr("▶ Run")); self.run_btn.setToolTip(tr("Run the ticked models on this image (nothing is saved)"))
@@ -943,15 +976,12 @@ class StationView(QWidget):
         self.left.addWidget(_field("Hide below", self.hide_below))
         self.left.addWidget(_field("Learns after", self.learn_after, tr("judged")))
         for s in (self.hide_below, self.learn_after):
-            s.valueChanged.connect(self._update_warn)
+            s.setEnabled(False)
+        self.left.addWidget(_hint(tr("Not available yet: the app does not learn a checker, so nothing is hidden.")))
         self._preview_head(tr("Probability of the objects"))
-        txt = (tr("A checker gives every object a probability of being a real nucleus. It learns from your "
-                  "judgements once there are {n}.", n=self.learn_after.value()) if not p.get("detector")
-               else tr("Objects below the threshold are hidden in the review."))
-        box = QLabel(txt, objectName="emptyState"); box.setWordWrap(True); box.setAlignment(Qt.AlignCenter)
-        self.right.addWidget(box, 1)
-        return lambda: {"probability": {**p, "hide_below": round(self.hide_below.value(), 2),
-                                        "learn_after": self.learn_after.value()}}
+        box = QLabel(tr("Not available yet."), objectName="emptyState"); box.setWordWrap(True)
+        box.setAlignment(Qt.AlignCenter); self.right.addWidget(box, 1)
+        return self._nothing_to_set(say=False)
 
     def _build_review(self):
         w = self.work
@@ -1006,13 +1036,19 @@ class StationView(QWidget):
                     self.left.addWidget(_field("", dot, c["label"], "≥", sp))
                 else:
                     self.left.addWidget(_field("", dot, c["label"], _hint(tr("from 0") if c["key"] in bounds else "")))
+        self.left.addWidget(_section("Positive or negative"))
+        self.pos = _spin(w.settings.pos_threshold, 0, 2, dec=3, step=0.005); self.pos.setSpecialValueText(tr("off"))
+        self.pos.valueChanged.connect(self._update_warn)
+        self.left.addWidget(_field("Positive above OD", self.pos))
         if rule_group is None:
-            self.left.addWidget(_section("Positive or negative"))
-            self.pos = _spin(w.settings.pos_threshold, 0, 2, dec=3, step=0.005); self.pos.setSpecialValueText(tr("off"))
-            self.pos.valueChanged.connect(self._update_warn)
-            self.left.addWidget(_field("Positive above OD", self.pos))
-            self.left.addWidget(_hint(tr("Without a class rule; you can still set every class by hand.")))
-            self._apply.append(lambda st: setattr(st.settings, "pos_threshold", round(self.pos.value(), 4)))
+            hint = tr("Without a class rule; you can still set every class by hand.")
+        elif w.label_groups or w.settings.class_schema:
+            hint = tr("Only adds positive or negative to the tables: the columns “positive” and “class” and their "
+                      "counts and shares. Your {group} classes do not change.", group=tr(rule_group["label"]))
+        else:                               # an old study whose classes are this cut
+            hint = tr("The positive and negative classes follow this value.")
+        self.left.addWidget(_hint(hint))
+        self._apply.append(lambda st: setattr(st.settings, "pos_threshold", round(self.pos.value(), 4)))
         self.left.addWidget(_section("Image"))
         self.quality = Switch(w.image_quality, small=True); self.lblind = Switch(w.blind, small=True)
         for s in (self.quality, self.lblind):
@@ -1073,6 +1109,7 @@ class StationView(QWidget):
 
     def _build_measure(self):
         from ..measures import REGISTRY
+        from ..od import FOXP3_PRESET
         w = self.work
         need = stn.needs(w)
         self._chips = {}
@@ -1080,7 +1117,11 @@ class StationView(QWidget):
             self.left.addWidget(_section(title))
             box = QWidget(); flow = QVBoxLayout(box); flow.setContentsMargins(0, 0, 0, 0); flow.setSpacing(6)
             line, used = None, 999
-            for k in (k for k in keys if k in REGISTRY):
+            if "od_mean" in keys:                     # computed whatever is ticked
+                self.left.addWidget(_field("OD (mean)", tr("always")))
+                if w.settings.stain_preset == FOXP3_PRESET:
+                    self.left.addWidget(_field("FoxP3 OD", tr("always")))
+            for k in (k for k in keys if k in REGISTRY and k != "od_mean"):
                 b = QPushButton(tr(SHORT[k]), checkable=True); b.setProperty("class", "chip")
                 b.setChecked(k in w.measures); b.setToolTip(tr(REGISTRY[k].label)); b.setCursor(Qt.PointingHandCursor)
                 if need.get(k):                       # a rule uses it: change the rule first
@@ -1176,16 +1217,17 @@ class StationView(QWidget):
         self._cell_pick.currentIndexChanged.connect(lambda _i: self._show_cell())
         self._load_cells(self._data(self._mpick.currentIndex()))
         self._measure_changed()
-        return lambda: {"measures": [k for k in REGISTRY if k in self._chips and self._chips[k].isChecked()],
+        return lambda: {"measures": [k for k in REGISTRY if (self._chips[k].isChecked() if k in self._chips
+                                                             else k in w.measures)],
                         "rim": {**rim, "threshold_pct_per_um": self.thr.value(), "min_um": self.min_um.value(),
                                 "max_frac": self.max_frac.value() / 100, "action": self.action.value()}}
 
     def _measure_changed(self, *_):
         from ..measures import REGISTRY
         on = [k for k, b in self._chips.items() if b.isChecked()]
-        users = [tr(SHORT[k]) for k in on if "i0" in REGISTRY[k].needs]
-        self.i0.setChecked(bool(users))
-        self.i0_hint.setText(tr("Needed by {who}", who=", ".join(users)) if users else tr("Not needed by any measure"))
+        users = [tr(SHORT[k]) for k in ["od_mean", *on] if "i0" in REGISTRY[k].needs]
+        self.i0.setChecked(True)
+        self.i0_hint.setText(tr("Needed by {who}", who=", ".join(users)))
         self.knee_box.setEnabled("radial_rim" in on)
         self._update_warn(); self._show_cell()
 
@@ -1217,7 +1259,7 @@ class StationView(QWidget):
         mask, cm = m[sl], res.cells.get(cid)
         ps = pixel_size(self.study.settings, info.path)
         ctx = Ctx(rgb=img[sl], gray=res.gray[sl], i0=cm.i0 if cm else None, pixel_size=ps)
-        on = [k for k, b in self._chips.items() if b.isChecked()]
+        on = ["od_mean"] + [k for k, b in self._chips.items() if b.isChecked()]
         rs = {**self.work.rim, "threshold_pct_per_um": self.thr.value(), "min_um": self.min_um.value(),
               "max_frac": self.max_frac.value() / 100}
         v = run(ctx, mask, on, rs)
@@ -1284,6 +1326,181 @@ class StationView(QWidget):
                 self.xtable.setItem(i, j, QTableWidgetItem("" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v)))
         self.xtable.resizeColumnsToContents()
 
+    # ── stations of a line study: nothing is found or segmented ──
+    def _nothing_to_set(self, say: bool = True):
+        self.save_btn.hide(); self.cancel_btn.setText(tr("Close"))
+        if say:
+            self.warn.setProperty("class", None); self.warn.setText(tr("Nothing to set here."))
+        return lambda: {}
+
+    def _say(self, title: str, text: str) -> None:
+        self._preview_head(title)
+        box = QLabel(text, objectName="emptyState"); box.setWordWrap(True); box.setAlignment(Qt.AlignCenter)
+        self.right.addWidget(box, 1)
+
+    def _line_data(self, i: int):
+        """(info, img, widths) of image i; no analysis, there are no objects."""
+        from ..state import Review, load_image
+        if i < 0 or i >= len(self.images):
+            return None
+        info, app = self.images[i], self.app
+        if i == getattr(app, "idx", -1) and getattr(app, "review", None) is not None:
+            return info, app.img, app.review.widths
+        return info, load_image(info.path), Review.load(info.folder, info.path).widths
+
+    def _um(self, path) -> tuple[float, str]:
+        from ..segment import image_pixel_size
+        from ..width import um_per_px
+        from .app import _recall
+        study_um = self.px.um if isinstance(getattr(self, "px", None), PixelSize) else self.work.settings.cellpose.pixel_size
+        return um_per_px(image_pixel_size(path) if path else 0.0, study_um, _recall("width_um_px"))
+
+    def _build_line_detect(self):
+        from ..width import label
+        self.left.addWidget(_section("Find"))
+        self.left.addWidget(QLabel(f"<b>{tr('Line across the myotube')}</b>"))
+        for text in ("<b>Click</b> in a myotube: the app follows it and sets the positions.",
+                     "<b>Drag</b> a line: you set the edges yourself.", "Click a line to select it, then Del removes it."):
+            lb = QLabel(tr(text)); lb.setWordWrap(True); self.left.addWidget(lb)
+        self.left.addWidget(_hint(tr("Measure at a place without a nucleus. File › Segmentation finds and "
+                                     "measures myotubes itself; no cell model runs.")))
+        self.lines_img = ImageBox()
+
+        def show(i):
+            d = self._line_data(i)
+            if d is None:
+                self.lines_img.set(None, tr("No images")); return
+            info, img, widths = d
+            um = self._um(info.path)[0]
+            pm = _qpix(img if img.ndim == 3 else np.dstack([img] * 3))
+            qp = QPainter(pm); qp.setRenderHint(QPainter.Antialiasing)
+            unit = max(2, pm.width() // 300)
+            f = qp.font(); f.setPixelSize(unit * 7); f.setBold(True); qp.setFont(f)
+            col, halo = QColor(T()["accent_warn"]), QColor(T()["panel_bg"])     # readable on any image
+            for m in widths:
+                line, text = QPainterPath(QPointF(m["x0"], m["y0"])), QPainterPath()
+                line.lineTo(m["x1"], m["y1"])
+                text.addText(QPointF(m["x1"] + unit * 2, m["y1"] + unit * 7), f, label(m, um))
+                for path in (line, text):
+                    qp.strokePath(path, QPen(halo, unit * 3))
+                qp.strokePath(line, QPen(col, unit)); qp.fillPath(text, col)
+            qp.end()
+            self.lines_img.set(pm)
+
+        pick = self._picker(lambda _d: None); pick.currentIndexChanged.disconnect()
+        pick.currentIndexChanged.connect(show)
+        self._preview_head(tr("Lines on this image"), pick); self.right.addWidget(self.lines_img, 1)
+        show(pick.currentIndex())
+        return self._nothing_to_set()
+
+    def _build_line_probability(self):
+        self.left.addWidget(_section("Checker"))
+        self.left.addWidget(_hint(tr("Does not apply to lines: you set them yourself.")))
+        self._say(tr("Probability of the objects"), tr("Not for lines."))
+        return self._nothing_to_set()
+
+    def _build_line_review(self):
+        self.left.addWidget(_section("Order"))
+        self.left.addWidget(_hint(tr("Lines are set by hand, so there are no rounds.")))
+        self._say(tr("How an image is reviewed"), tr("Set the lines with the Width tool, image by image."))
+        return self._nothing_to_set()
+
+    def _build_line_labels(self):
+        self.left.addWidget(_section("Image"))
+        self.quality = Switch(self.work.image_quality, small=True)
+        self.left.addWidget(_field("Image quality", self.quality))
+        self._say(tr("Labels"), tr("Lines carry no class. An image can be judged for its quality."))
+        return lambda: {"image_quality": self.quality.isChecked()}
+
+    def _build_line_measure(self):
+        from ..width import label
+        self.left.addWidget(_section("Width"))
+        self.left.addWidget(QLabel(f"<b>{tr('Width')}</b>"))
+        self.left.addWidget(_hint(tr("Length of each line in µm.")))
+        self.left.addWidget(_section("Targets"))
+        many = [(n, str(n)) for n in range(1, 13)]
+        self.tubes = _combo([(0, "not set"), *((n, str(n)) for n in range(1, 31)), (ALL_FOUND, "all found")],
+                            self.work.myotubes_per_image)
+        self.positions = _combo(many, self.work.positions_per_myotube)
+        self.left.addWidget(_field("Myotubes per image", self.tubes))
+        self.left.addWidget(_field("Positions per myotube", self.positions))
+        self.left.addWidget(_hint(tr("The program looks for this many myotubes. Your own count towards it. Positions are set by one "
+                                     "click. More or fewer myotubes are allowed.") + " " + tr("“all found” takes every one it finds.")))
+        self.minlen = _spin(self.work.min_length_um, 0, 5000, dec=1, step=10, suffix=" µm")
+        self.minlen.setSpecialValueText(tr("20 % of width")); self.minlen.setFixedWidth(140)
+        self.left.addWidget(_field("Minimum length", self.minlen))
+        min_hint = _hint(""); self.left.addWidget(min_hint)
+        self.left.addWidget(_section("Pixel size"))
+        self.px = PixelSize(self.work.settings.cellpose.pixel_size)
+        self.left.addWidget(self.px)
+        self.left.addWidget(_hint(tr("A size stored in the image file counts first. This value is used for files "
+                                     "without one. If both are missing, the value from Settings › Display on "
+                                     "this computer is used, else widths stay in px.")))
+        self.scale_img = ImageBox()
+        scale_note = QLabel("", objectName="tileSub"); scale_note.setWordWrap(True)
+        self.table = QTableWidget(0, 5); self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setHorizontalHeaderLabels([tr("Line"), tr("Myotube"), tr("Found by"), tr("Width"),
+                                              tr("Pixel size from")])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        shown = [None, None]                    # the image the preview shows: (index, data)
+
+        def show(*_):
+            i = pick.currentIndex()
+            if shown[0] != i:
+                shown[:] = i, self._line_data(i)
+            d = shown[1]
+            widths = d[2] if d else []
+            um, source = self._um(d[0].path if d else None)
+            self.px.set_file(um if source == "file" else 0.0)
+            words = {"file": tr("file"), "study": tr("study"), "computer": tr("this computer"), "": "–"}
+            self.table.setRowCount(len(widths))
+            for row, m in enumerate(widths):
+                for j, v in enumerate((str(row + 1), str(m.get("myotube") or "–"),
+                                       tr("click") if m.get("auto") else tr("hand"), label(m, um), words[source])):
+                    self.table.setItem(row, j, QTableWidgetItem(v))
+            self.minlen.setEnabled(bool(um))
+            if not um:
+                text = tr("Without a pixel size the rule stays 20 % of the image width.")
+                if self.minlen.value():
+                    text += " " + tr("Your {um} µm is kept for later.", um=f"{self.minlen.value():g}")
+            elif self.minlen.value():
+                text = tr("Shorter myotubes are not proposed. Your own shorter ones are marked “check”.")
+            else:
+                about = f" ({tr('about {um} µm here', um=round(SHORTEST * d[1].shape[1] * um))})" if d else ""
+                text = tr("Empty: 20 % of the image width{about}. Shorter ones are not proposed; your own are "
+                          "marked “check”.", about=about)
+            min_hint.setText(text)
+            if d is None:
+                self.scale_img.set(None, tr("No images")); scale_note.setText(""); return
+            self.scale_img.set(_scale_picture(d[1], um))
+            scale_note.setText(tr("The line is 100 µm with this value: {n} px. Compare it with the bar in the "
+                                  "picture.", n=round(100 / um)) if um else tr("No pixel size: nothing to compare."))
+
+        pick = self._picker(lambda _d: None); pick.currentIndexChanged.disconnect()
+        pick.currentIndexChanged.connect(show)
+        self.px.changed.connect(show); self.minlen.valueChanged.connect(show)
+        self._preview_head(tr("Preview"), pick)
+        self.right.addWidget(self.scale_img, 3); self.right.addWidget(scale_note); self.right.addWidget(self.table, 1)
+        show()
+        self._apply.append(lambda st: setattr(st.settings.cellpose, "pixel_size", self.px.um))
+        self.warn.setProperty("class", None)
+        self.warn.setText(tr("A new pixel size changes the µm in the next export."))
+        return lambda: {"myotubes_per_image": self.tubes.currentData(),
+                        "positions_per_myotube": self.positions.currentData(),
+                        "min_length_um": self.minlen.value()}
+
+    def _build_line_export(self):
+        self.left.addWidget(_section("Tables"))
+        for name, what in (("widths.csv", "one row per line: width in px and µm"),
+                           ("widths_images.csv", "one row per image and person: mean over the myotubes"),
+                           ("settings.json", "the study's settings")):
+            self.left.addWidget(QLabel(f"<b>{name}</b>")); self.left.addWidget(_hint(tr(what)))
+        b = QPushButton(tr("Export…")); b.setProperty("class", "primary"); b.clicked.connect(self._export_now)
+        self.left.addSpacing(8); self.left.addWidget(b, 0, Qt.AlignLeft)
+        self._say(tr("Widths table"), tr("One row per line, over all images of the study."))
+        return self._nothing_to_set(say=False)
+
     # ── save ──────────────────────────────────────────────
     def _applied(self):
         w = copy.deepcopy(self.work)
@@ -1306,19 +1523,23 @@ class StationView(QWidget):
         self._sc.setFixedWidth(min(need + self._sc.verticalScrollBar().sizeHint().width() + 4, 520))
 
     def _changed(self) -> bool:
-        return (self._values(), self.switch.isChecked(), self._settings_dict()) != self._start
+        return (self._values(), self._settings_dict()) != self._start
 
     def _update_warn(self, *_) -> None:
-        if not hasattr(self, "_start"):
+        if not hasattr(self, "_start") or stn.is_line(self.study):     # lines: the footer text stays
             return
         on = self.key in RESULT_STATIONS and self._changed()
         if self.key == "detect" and hasattr(self, "ranks"):
             if not self.ranks.enabled():
                 self.warn.setText(tr("Tick at least one model.")); return
-            if on and self._new_key() != self.study.settings.cellpose.models_key:
+            if on and self._models_changed() and self._new_key() != self.study.settings.cellpose.models_key:
                 self.warn.setText(tr("After saving, {n} images wait for File › Segmentation …", n=self.n_images))
                 return
         self.warn.setText(tr("⚠ affects {n} images", n=self.n_images) if on else "")
+
+    def _models_changed(self) -> bool:
+        v = self._values()
+        return (v["models"], v["rounds"]) != (self._start[0]["models"], self._start[0]["rounds"])
 
     def _new_key(self) -> str:
         from ..segment import models_key
@@ -1330,8 +1551,12 @@ class StationView(QWidget):
             self._finish(); self.closed.emit(); return
         w = self._applied()
         vals = self._values()
-        if self._switchable and self.switch.isChecked() != self._start[1]:
-            vals["enabled"] = self.switch.isChecked()
+        # untouched, the list is not written back: the rows fill in "params", which would turn a study's
+        # single model into a ranked list and send every image to segmentation again
+        if self.key == "detect" and not self._models_changed():
+            del vals["models"], vals["rounds"]
+        if "bounds" in vals and vals["bounds"] == self._start[0]["bounds"]:
+            del vals["bounds"]
         if self.key == "review":                        # the Review step holds the rounds the app reads
             for n in w.pipeline.get("nodes", []):
                 if n["type"] == "review":

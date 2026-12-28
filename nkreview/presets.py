@@ -12,7 +12,7 @@ from pathlib import Path
 from .classes import template
 from .labels import from_schema
 from .state import Settings
-from .study import TARGET_CELL, TARGET_NUCLEUS, Study
+from .study import MYOTUBES_PER_IMAGE, TARGET_CELL, TARGET_NUCLEUS, Study
 
 MYOTUBE = "myotube"             # Study.object_type: nothing to segment, widths are measured
 FOXP3_BOUND = 0.15
@@ -28,8 +28,8 @@ PRESETS = (
      "next": "The app finds the nuclei and suggests 0, 1+, 2+ or 3+. You decide. "
              "You get the share of each grade per subject."},
     {"key": MYOTUBE, "title": "Myotubes", "sub": "Width in µm", "icon": "width",
-     "next": "You click a myotube and the app suggests its width, or you draw a line across it. "
-             "You get a table of all widths."},
+     "next": "The app looks for {n} myotubes in every image and measures them. You delete wrong ones, "
+             "click missing ones and finish each image. You get a table of all widths."},
 )
 
 

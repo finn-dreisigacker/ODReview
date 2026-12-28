@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview: Myotuben berechnen (Mockup)</title>
+<style>
+/* Farben 1:1 aus nkreview/theme.py */
+:root{--bg:#FAFBFC;--side:#F2F4F7;--panel:#FFFFFF;--tool:#FFFFFF;--stat:#F2F4F7;--canvas:#FFFFFF;--alt:#E8ECF2;--fg:#1A2233;--fg2:#5A6577;--muted:#616B7C;--line:#E3E7EE;--acc:#2161D9;--onacc:#FFFFFF;--warn:#975E0C;--ok:#1B7A4D}
+.dark{--bg:#1B2330;--side:#232C3B;--panel:#1F2837;--tool:#2A3445;--stat:#181F2B;--canvas:#11161F;--alt:#2A3447;--fg:#E8ECF2;--fg2:#98A2B3;--muted:#969DAA;--line:#364152;--acc:#5B9CFF;--onacc:#1B2330;--warn:#F5A742;--ok:#4CC596}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg);padding-bottom:30px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px}.top h1{font-size:15px;margin:0 auto 0 0}
+.seg{display:inline-flex;background:var(--alt);border-radius:8px;padding:2px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
+.seg button{color:var(--fg2);padding:4px 12px;border-radius:6px}.seg button.on{background:var(--panel);color:var(--fg);font-weight:600}
+.scroll{overflow-x:auto;padding:0 20px}
+.win{min-width:1040px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--tool);border-bottom:1px solid var(--line)}
+.bar .sp{margin-right:auto}.nav{display:flex;gap:6px;align-items:center;padding:5px 9px;border-radius:8px}
+.prim{background:var(--acc);color:var(--onacc);font-weight:600;padding:6px 12px;border-radius:8px}
+.body{display:grid;grid-template-columns:200px minmax(0,1fr) 340px;height:660px}
+.list{background:var(--side);border-right:1px solid var(--line);padding:8px;overflow:auto}
+.pt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.grp{font-weight:600;margin:8px 0 2px}.it{display:flex;gap:6px;align-items:center;padding:3px 8px;border-radius:6px;color:var(--fg)}.it.on{background:var(--alt);font-weight:600}.it svg{color:var(--muted)}.it.done svg{color:var(--ok)}.it.st svg{color:var(--acc)}
+.mid{display:flex;flex-direction:column;min-width:0}
+.head{display:flex;align-items:center;gap:8px;padding:6px 10px}.head b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.combo{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:3px 8px}
+.banner{margin:0 10px 6px;color:var(--fg2)}
+.stage{display:flex;flex:1;min-height:0}
+.rail{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;background:var(--side);border-right:1px solid var(--line)}
+.rb{display:flex;flex-direction:column;align-items:center;gap:1px;width:60px;padding:4px 0;border-radius:10px;color:var(--fg2);font-size:11px}
+.rb.on{background:var(--acc);color:var(--onacc);font-weight:600}.rb.soft{background:color-mix(in srgb,var(--acc) 10%,var(--panel));color:var(--acc)}
+.rb:disabled{opacity:.45;cursor:default}.sep{height:1px;width:48px;background:var(--line);margin:3px 0}.grow{flex:1}
+.canvas{flex:1;background:var(--canvas);display:flex;align-items:center;justify-content:center;min-width:0;padding:6px}
+.canvas svg{width:100%;height:100%;touch-action:none;user-select:none}
+.right{border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.ph{padding:8px 12px;border-bottom:1px solid var(--line)}.ph .r{display:flex;align-items:center;gap:8px}.ph b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card{margin:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11px;color:var(--muted);font-weight:600}
+.w tbody tr{cursor:pointer}.w tbody tr.sel{background:color-mix(in srgb,var(--acc) 14%,var(--panel))}.num{text-align:right;font-variant-numeric:tabular-nums}
+.del{color:var(--muted);padding:0 4px;border-radius:5px}.del:hover{background:var(--alt);color:var(--fg)}
+.stats{display:flex;gap:8px;margin-top:10px}.stats div{flex:1;background:var(--alt);border-radius:8px;padding:6px 8px}.stats small{display:block;color:var(--fg2)}.stats b{font-size:15px;font-variant-numeric:tabular-nums}
+.empty{color:var(--fg2);text-align:center;padding:22px 6px}
+.warnbox{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px}.warnbox button{color:var(--acc);font-weight:600;padding:4px 0 0}
+.status{display:flex;justify-content:space-between;gap:10px;padding:4px 12px;background:var(--stat);border-top:1px solid var(--line);color:var(--fg2)}
+.new{display:inline-block;font-size:10px;font-weight:700;color:var(--onacc);background:var(--acc);border-radius:4px;padding:0 4px;vertical-align:middle}
+.cap{color:var(--fg2);margin:8px 20px 18px;max-width:900px}
+section{margin:0 20px;max-width:900px}h2{font-size:14px;margin:22px 0 8px}
+.no{color:var(--muted);font-weight:600}.yes{font-weight:600}
+code{background:var(--alt);border-radius:4px;padding:0 3px}li{margin:3px 0}
+[hidden]{display:none!important}
+.right{overflow:auto}
+#sc{flex-wrap:wrap}.seg button{white-space:nowrap}
+.prog{font-weight:600;font-size:14px;margin:0 0 6px}
+.mh{display:flex;width:100%;gap:8px;align-items:center;padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.mh span:first-of-type{margin-right:auto}.mh b{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.mh{cursor:pointer}.mh.act{background:var(--alt);font-weight:600;border-left:3px solid var(--acc)}.chk{color:var(--warn);font-size:11px;font-weight:600}
+.groups{margin-top:8px}.groups table{margin-bottom:2px}.groups td:first-child{width:28px;color:var(--muted)}
+.station select,.station input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.note{color:var(--fg2);font-size:12px;margin:6px 0 0}
+.station{display:grid;grid-template-columns:250px minmax(0,1fr);border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.station>div{padding:12px}.station>div:first-child{background:var(--side);border-right:1px solid var(--line)}
+.station label{display:block;margin:6px 0}.station label select,.station label input{display:block;margin-top:2px;width:140px}
+.xs{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}.xs table{font-size:12px;white-space:nowrap}
+@media(max-width:700px){.station{grid-template-columns:1fr}}
+
+.win{position:relative}.body{height:700px}
+.it{cursor:pointer;width:100%;text-align:left}
+.shade{position:absolute;inset:0;background:rgba(10,16,32,.35);display:flex;align-items:flex-start;justify-content:center;padding:34px 12px;overflow:auto;z-index:5}
+.dlg{width:min(720px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.dlg h4{margin:0 0 10px;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.row .sp{margin-right:auto}
+.btn{border:1px solid var(--line);border-radius:8px;padding:4px 11px;background:var(--panel)}.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
+.btn:disabled,.prim:disabled{opacity:.45;cursor:default}.link{color:var(--acc);padding:0;text-decoration:underline}
+.tree{border:1px solid var(--line);border-radius:8px;max-height:250px;overflow:auto;margin-bottom:8px}
+.tr{display:flex;gap:8px;align-items:center;padding:3px 10px}.tr span:last-child{margin-left:auto;color:var(--fg2)}.tr.l1{padding-left:28px}.tr.l2{padding-left:48px}.tr.off{opacity:.5}.tr.th{font-size:11px;color:var(--muted);border-bottom:1px solid var(--line)}
+.runcard{background:var(--alt);border-radius:10px;padding:14px 16px;margin-bottom:8px}.runcard b{font-size:20px}
+.bar2{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}.bar2 i{display:block;height:100%;background:var(--acc)}
+.runlist{border:1px solid var(--line);border-radius:8px;height:190px;overflow:auto;padding:6px 10px;margin-bottom:8px}
+.runlist div{padding:2px 0}.ok{color:var(--ok)}.run{color:var(--acc)}.wait{color:var(--muted)}.fail{color:var(--warn)}
+.mark{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.6px solid var(--fg2);flex:none}.mark.prop{border-style:dashed}
+.say{background:var(--alt);border-radius:8px;padding:7px 10px;margin:0 0 6px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.choice{border:1px solid var(--line);border-radius:10px;padding:9px 11px}.choice.on{border:2px solid var(--acc)}
+.sel{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.list .it svg.done{color:var(--ok)}.list .it svg.st{color:var(--acc)}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}.tbl table{font-size:12px;white-space:nowrap}
+@media(max-width:640px){.choices{grid-template-columns:1fr}}
+@media(max-width:1100px){.shade{position:fixed;padding:16px 10px}}
+</style></head><body>
+<div class="top"><h1>Myotuben berechnen (Mockup, keine App)</h1>
+<div class="seg" id="sc"><button data-s="new">1. Neue Studie</button><button data-s="seg">2. Segmentation-Fenster</button><button data-s="main" class="on">3. Vorschläge prüfen</button><button data-s="measure">4. Measure</button><button data-s="few">5. Weniger als geplant</button></div>
+<div class="seg" id="th"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></div></div>
+<p class="cap" style="margin-top:0">Alles ist anklickbar. Die Knöpfe oben springen zu den Stationen, in der Mitte liegt das Hauptfenster. Das Bild ist gezeichnet, die Zahlen rechnet die Seite selbst. Die gefundenen Schläuche und Zeiten in diesem Bild sind erfunden; gemessen ist nur, was unter „Vorgabe 10“ steht.</p>
+
+<div class="scroll"><div class="win">
+<div class="bar"><button class="nav">Choose study</button><button class="nav">Search ⌘K</button><button class="nav" id="menuseg">File › Segmentation… ⌘⇧S</button><span class="sp"></span><button class="prim" id="finish"></button><button class="nav">Settings</button></div>
+<div class="body">
+<div class="list"><p class="pt">Images</p><div id="images"></div></div>
+<div class="mid"><div class="head"><b id="title"></b><span class="combo">Original</span></div>
+<div class="banner" id="banner"></div>
+<div class="stage"><div class="rail"><button class="rb " data-k="select" title="Select (1)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l12 7-5.5 1.5L10 18z"/></svg><span>Select</span></button><button class="rb " data-k="note" title="Note (3)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10l-4 4H5z"/><path d="M15 19v-4h4"/><path d="M8 9h8M8 12h5"/></svg><span>Note</span></button><button class="rb on" data-k="width" title="Width (4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/><path d="M4 4v16M20 4v16" stroke-dasharray="2 2"/></svg><span>Width</span></button><button class="rb " data-k="delete" title="Delete (Del)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Delete</span></button><i class="sep"></i><button class="rb " data-k="contrast" title="Contrast (K)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>Contrast</span></button><button class="rb tog" data-k="outlines" title="Outlines (O)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c4.5 0 7.5 3 7.5 7s-3.5 8-8 8-7-3-7-7.5 3-7.5 7.5-7.5z"/></svg><span>Outlines</span></button><button class="rb " data-k="split" title="Split (V)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></svg><span>Split</span></button><button class="rb " data-k="fit" title="Fit (F)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button><span class="grow"></span><button class="rb " data-k="undo" title="Undo (⌘Z)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button></div><div class="canvas"><svg id="img" viewBox="0 0 1000 750" preserveAspectRatio="xMidYMid meet"><clipPath id="c"><rect width="1000" height="750"/></clipPath><filter id="blur" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="9"/></filter><g clip-path="url(#c)"><g id="bg"></g><g id="lines"></g></g></svg></div></div></div>
+<div class="right"><div class="ph"><div class="r"><b id="rname"></b><span id="count"></span></div></div><div class="card"><h3>Widths</h3><div id="card"></div></div></div>
+</div>
+<div class="status"><span id="status"></span><span>Zoom 100 %</span></div>
+<div class="shade" id="shade" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+</div></div>
+<p class="cap">Gestrichelter Kreis = vom Programm vorgeschlagen, noch nicht geprüft. Voller Kreis = deins (selbst gesetzt, korrigiert oder mit „Finish image“ bestätigt). Gestrichelter <em>Pfad</em> heißt weiterhin nur „check“ (kurzer Schlauch).</p>
+
+<section>
+<h2>Vorgabe 10</h2>
+<p>Gemessen an den 12 echten Bildern, je drei Zufallsläufe:</p>
+<div class="tbl"><table><thead><tr><th>Geplant</th><th>in jedem Lauf erreicht</th><th>Schwankung des Bildmittels, Mittel</th><th>größte in einem Bild</th></tr></thead><tbody>
+<tr><td>5</td><td>12 von 12</td><td>3,2 µm</td><td>7,5 µm</td></tr><tr><td><b>10</b></td><td><b>12 von 12 Bildern</b></td><td><b>1,7 µm</b></td><td><b>2,8 µm</b></td></tr><tr><td>15</td><td>9 von 12</td><td>1,4 µm</td><td>2,5 µm</td></tr><tr><td>20</td><td>3 von 12</td><td>1,1 µm</td><td>2,6 µm</td></tr></tbody></table></div>
+<p class="note">Schwankung = höchster minus niedrigster Bildmittelwert der drei Läufe. Kleinste gefundene Zahl: 11 (Bild 2). Laufzeit für 10: 3 bis 6,5 s je Bild, drei Bilder gleichzeitig. Nach 16 Versuchen je Schlauch fehlten in 1 von 24 Läufen welche (7 von 10), deshalb 25. Wer die Zahl hochsetzt, sieht „weniger als geplant“ regelmäßig; das ist ein normaler Fall (Knopf 5 oben).</p>
+
+<h2>Export</h2>
+<p><label><input type="checkbox" id="onlyrev" checked> reviewed images only</label> (Haken aus dem Export-Fenster, Vorgabe an). Mit Haken fehlen unbestätigte Programm-Schläuche aus nicht fertigen Bildern; eigene Linien kommen wie heute immer mit (<code>reviewed</code> False).</p>
+<p><code>widths.csv</code>, neu <code>chosen_by</code> (wer den Schlauch gewählt hat; <code>auto</code> sagt weiter, wie die Linie entstand)</p><div class="tbl" id="x1"></div>
+<p><code>widths_images.csv</code>, neu <code>n_program</code></p><div class="tbl" id="x2"></div>
+
+<h2>Regeln</h2>
+<table><tbody>
+<tr><td><b>Was „Compute again“ ersetzt</b></td><td>Nur unberührte Programm-Schläuche. Selbst gesetzte, korrigierte (Linie oder Ende gezogen, Linie gelöscht oder ergänzt) und Linien von Hand bleiben. Fertige Bilder bleiben ganz unberührt.</td></tr>
+<tr><td><b>Gelöschte Vorschläge</b></td><td>Werden gemerkt und nicht wieder vorgeschlagen. Ein Klick darauf misst den Schlauch als deinen.</td></tr>
+<tr><td><b>Gleiches Ergebnis</b></td><td>Zufallsstart aus dem <b>Inhalt der Bilddatei</b> (SHA-256, den die App schon bildet), nicht aus dem Namen: Umbenennen oder Verschieben ändert nichts. Gleiche App-Version, gleiche Einstellungen und gleicher Bestand ergeben dieselben Schläuche.</td></tr>
+<tr><td><b>Undo</b></td><td>Löschen, Klicken, Ziehen und Fertigstellen wie bisher mit ⌘Z. Das Berechnen selbst steht nicht auf dem Undo-Stapel (wie die Segmentierung); kommen Vorschläge im offenen Bild an, beginnt der Stapel neu.</td></tr>
+<tr><td><b>Eigene zählen mit</b></td><td>Ja: geplant ist eine Zahl je Bild, das Programm füllt nur bis dahin auf. Sonst hinge die Zahl der Messungen davon ab, ob jemand vor oder nach dem Berechnen geklickt hat. Wer was gewählt hat, steht in <code>chosen_by</code>.</td></tr>
+<tr><td><b>„not set“</b></td><td>Es wird nicht berechnet; das Fenster sagt, wo die Zahl steht. Keine versteckte Ersatzzahl. Bestehende Studien verhalten sich damit wie heute.</td></tr>
+</tbody></table>
+
+<h2>Pakete</h2>
+<ul>
+<li>Ein Programm-Schlauch gehört dem Eigentümer der Studie (kein <code>by</code>, wie seine eigenen Linien).</li>
+<li>Ins Paket (nicht blind) gehen nur Schläuche, für die jemand geradesteht: alles aus fertigen Bildern, sonst eigene und korrigierte. Unbestätigte Vorschläge gehen nicht mit.</li>
+<li>Blinde Pakete: wie heute keine Linien, auch keine Liste der gelöschten.</li>
+<li>Reviewer berechnen nicht (Segmentation ist in Prüfpaketen schon heute aus); sie messen selbst.</li>
+</ul>
+
+<h2>Auswahlverzerrung: Text für Hilfe und Fenster (englisch wie die App)</h2>
+<p class="say" id="biastext"></p>
+
+<h2>Bauliste (kleinster Weg)</h2>
+<ul>
+<li><code>width.py</code>: <code>propose(img, planned, positions, seed, keep, removed)</code> aus dem Prototyp: zufällige Punkte heller als der Median, <code>trace</code>, nicht kurz, alle Positionen gefunden, Streuung unter 25 %, von zwei anderen Stellen Mittel innerhalb 10 %, keine Überlappung mit Vorhandenem. Versuche begrenzt (25 je geplantem Schlauch).</li>
+<li>Daten: je Linie <code>"chosen": "program"</code> (fehlt = Person) und <code>"fixed": true</code> nach einer Korrektur; im Review <code>"removed"</code>: Pfade gelöschter Vorschläge. Alte Reviews laden unverändert.</li>
+<li><code>worker.py</code>: bei Linienstudien statt Segmentieren <code>propose</code> rechnen und das Ergebnis nach <code>.nk_cache</code> legen. Nur das Hauptfenster schreibt ins Review (beim Signal und beim Öffnen), damit nichts überschrieben wird. Verstärkte Ansicht wie bei Zellen mitrechnen.</li>
+<li><code>batch.py</code>: Wörter, Zeilenzustände, Vorauswahl, „finished“ gesperrt, Start gesperrt bei „not set“. <code>app.py</code>: <code>open_batch</code>, <code>find_and_review</code> und <code>_a_batch</code> für Linienstudien freigeben (in Prüfpaketen weiter aus); Banner, Karte, Symbol.</li>
+<li><code>lines.py</code>, <code>view.py</code>: gestrichelter Ring, Korrektur setzt <code>fixed</code>, Löschen merkt <code>removed</code>.</li>
+<li><code>study.py</code>, <code>new_study.py</code>, Measure: Vorgabe 10 als eine Konstante <code>MYOTUBES_PER_IMAGE = 10</code>, Auswahl „not set“ und 1 bis 30 (heute bis 12).</li>
+<li><code>export.py</code>: <code>chosen_by</code>, <code>n_program</code>, Haken „reviewed images only“. <code>package.py</code>: unbestätigte nicht senden, <code>chosen</code> und <code>fixed</code> beim Zusammenführen mitnehmen.</li>
+<li>Tests: <code>propose</code> (gleicher Seed gleiches Ergebnis; kurz und unstet verworfen; Behaltenes und Gelöschtes gemieden; höchstens geplant), Zusammenführen (eigene bleiben, fertige Bilder unberührt), Fenster (Zustände, Abbruch, Fehler eines Bildes, Bild während des Rechnens bearbeitet), Export, Paket.</li>
+<li><b>Unverändert für NK, Treg, Ki67:</b> Segmentation-Fenster, Worker-Weg, Symbole, Export, Pakete. <code>test_stage1_same</code> bleibt ohne neue Aufnahme grün.</li>
+</ul>
+
+<h2>Entscheidungen</h2>
+<ul>
+<li>Menüpunkt und Fenstertitel bleiben „Segmentation“: gleicher Schritt, gleicher Ort. Innen heißt es „myotubes“.</li>
+<li>Kein neuer Knopf im Hauptfenster, keine Bestätigung je Schlauch, Werkzeugleiste unverändert.</li>
+<li>„Vom Programm“ zeigt nur der gestrichelte Ring (Bild, Liste, Bildsymbol), dazu ein Satz oben in der Karte.</li>
+<li>Vorbelegt: nicht berechnet, gezählt, nicht fertig.</li>
+</ul>
+
+<h2>Offene Fragen</h2>
+<ul>
+<li><b>Prüfer und Vorschläge:</b> Sollen Reviewer unbestätigte Vorschläge sehen, um sie zu prüfen? Vorschlag: nein, erst später, falls gewünscht.</li>
+<li><b>Verzerrung messen:</b> Vorschlag: vor dem ersten echten Vergleich an einigen Bildern Programm- gegen Handauswahl vergleichen (<code>chosen_by</code> macht das möglich).</li>
+</ul>
+</section>
+<script>
+const IMG=2.592, UM=0.384, SHORT=200;
+// drawn tubes: y0, slope, amplitude, period, phase, width, from x, to x, faint
+const T=[[22,.05,6,170,0,24,-20,1020],[66,.06,9,190,2,30,-20,1020],[120,.07,5,150,1,18,-20,1020],[132,.03,4,200,4,22,330,1020,1],
+[190,.06,12,230,3,33,-20,1020],[244,.07,8,180,5,21,-20,1020],[298,.05,14,260,1,28,-20,1020],[350,.08,7,160,2,16,-20,1020],
+[398,.05,10,210,4,31,-20,1020],[452,.06,9,200,0,23,-20,1020],[505,.07,6,170,3,27,-20,1020],[430,.30,10,240,2,25,330,900],
+[566,.05,11,220,5,32,-20,1020],[630,.06,7,190,1,20,300,1020],[655,.02,3,90,0,22,75,215],[700,.03,8,200,2,29,-20,1020]];
+const yAt=(k,x)=>{const [y,s,a,p,f]=T[k];return y+s*x+a*Math.sin(x/p+f)}, wAt=(k,x)=>T[k][5]*(1+.07*Math.sin(x/97+k));
+const path=k=>{const [,,,,,,a,b]=T[k], lo=Math.max(a,4), hi=Math.min(b,996), n=Math.ceil((hi-lo)/25);return Array.from({length:n+1},(_,i)=>{const x=lo+(hi-lo)*i/n;return [x,yAt(k,x)]})};
+const $=s=>document.querySelector(s), svg=$("#img");
+const BIAS="The program finds short, blurred and vacuolated myotubes less often than long, sharp ones. If a treatment shortens or damages myotubes, the mean can shift. Check the proposals and add missing myotubes by hand.";
+const plen=p=>p.slice(1).reduce((s,b,i)=>s+Math.hypot(b[0]-p[i][0],b[1]-p[i][1]),0);
+function at(p,s){for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(s<=d||i===p.length-1){const u=Math.min(1,s/d);return [a[0]+u*(b[0]-a[0]),a[1]+u*(b[1]-a[1]),(b[0]-a[0])/d,(b[1]-a[1])/d]}s-=d}}
+const dist=(q,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],u=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(q[0]-a[0]-u*dx,q[1]-a[1]-u*dy)};
+const lineAt=(k,s,L)=>{const p=path(k),[x,y,tx,ty]=at(p,s),r=wAt(k,x)/2;return {x0:x+ty*r,y0:y-tx*r,x1:x-ty*r,y1:y+tx*r,auto:true}};
+const measure=k=>{const L=plen(path(k));return [1,2,3,4].map(i=>lineAt(k,L*i/5,L))};
+const width=m=>Math.hypot(m.x1-m.x0,m.y1-m.y0)*IMG*UM, avg=v=>v.reduce((a,b)=>a+b,0)/v.length, sd=v=>v.length>1?Math.sqrt(v.reduce((a,b)=>a+(b-avg(v))**2,0)/(v.length-1)):null;
+const tmean=t=>avg(t.lines.map(width)), short=t=>plen(path(t.k))<SHORT;
+// the file's content stands in for the seed: same image, same order
+function rng(text){let h=2166136261;for(const c of text)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^h>>>15,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^=h>>>16)>>>0)/4294967296}}
+
+let planned=10, imgs, cur=2, sel=null, tool="width", msg="", dlg=null, run=null, shown=true, onlyrev=true;
+const image=(name,x={})=>({name,tubes:[],removed:[],computed:false,finished:false,started:false,overview:false,undo:[],...x});
+function fresh(){imgs=["001","002","003","004","005","006"].map(n=>image("P2_ME02_10x_"+n+".tif"));imgs.push(image("P2_ME02_2p5x_001.tif",{overview:true}));imgs[5].fails=1}
+const free=m=>{const u=m.tubes.map(t=>t.n);let n=1;while(u.includes(n))n++;return n};
+function propose(m){
+  m.tubes=m.tubes.filter(t=>t.by!=="program"||t.fixed);
+  const r=rng(m.name), order=T.map((_,k)=>[r(),k]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  for(const k of order){
+    if(m.tubes.length>=planned)break;
+    // faint, short or unsteady ones are not taken
+    if(T[k][8]||plen(path(k))<SHORT||r()<.18)continue;
+    if(m.tubes.some(t=>t.k===k)||m.removed.includes(k))continue;
+    m.tubes.push({n:free(m),k,by:"program",fixed:false,lines:measure(k)});
+  }
+  m.computed=true;m.undo=[];
+}
+const isProp=(m,t)=>t.by==="program"&&!t.fixed&&!m.finished;
+const img=()=>imgs[cur];
+
+const ICON={wait:'<circle cx="12" cy="12" r="6"/>',prop:'<circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/>',started:'<circle cx="12" cy="12" r="6"/><path d="M12 6a6 6 0 0 1 0 12z" fill="currentColor"/>',done:'<circle cx="12" cy="12" r="7"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8"/>'};
+const state=m=>m.finished?"done":m.started?"started":m.computed&&m.tubes.length?"prop":"wait";
+const TIP={wait:"Not computed",prop:"Computed, not reviewed",started:"Started",done:"Reviewed"};
+const icon=s=>`<svg class="${s==="done"?"done":s==="started"?"st":""}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${ICON[s]}</svg>`;
+const found=m=>{const u=m.tubes.length;return !planned?`${u} myotubes`:u>planned?`${u} myotubes, ${planned} planned`:`${u} of ${planned} myotubes`};
+
+function draw(){
+  const m=img();
+  $("#images").innerHTML=imgs.map((x,i)=>`<button class="it ${i===cur?"on":""}" data-img="${i}" title="${TIP[state(x)]}">${icon(state(x))} ${x.name.slice(8,-4)}</button>`).join("");
+  $("#title").textContent=$("#rname").textContent=m.name;
+  $("#count").textContent=`${m.tubes.length} myotubes`;
+  $("#finish").textContent=m.finished?"↺ Undo Reviewed":"✓ Finish image";
+  $("#banner").textContent=tool==="select"?"Select moves the picture. Press 4 (Width) to measure again.":tool==="note"?"Click to set a comment circle.":msg||(sel?"Drag a line along the tube, or one of its ends to fix an edge. Del removes.":!m.computed&&run&&run.queue.includes(cur)?"Not computed yet. Click a myotube, or wait.":"Click a myotube to measure it.");
+  const left=run?run.queue.length-run.done:0;
+  $("#status").textContent=`Image ${cur+1}/${imgs.length}, ${found(m)}, ${imgs.filter(x=>x.finished).length} images finished`+(left?`, Segmentation: ${left} to go`:"");
+  $('[data-k="delete"]').disabled=!sel;
+  picture();card();tables();dialog();
+}
+function picture(){
+  const m=img();
+  if(!shown){$("#lines").innerHTML="";return}
+  $("#lines").innerHTML=m.tubes.map(t=>{const p=path(t.k),on=sel&&sel.n===t.n,pr=isProp(m,t);
+    let s=`<polyline points="${p.join(" ")}" fill="none" stroke="#F2C230" stroke-width="${on?2.5:1.3}" opacity="${on?1:.65}" ${short(t)?'stroke-dasharray="7 6"':""}/>`;
+    t.lines.forEach((l,i)=>{const d=`x1="${l.x0}" y1="${l.y0}" x2="${l.x1}" y2="${l.y1}"`,c=on&&sel.i===i;
+      s+=`<line ${d} stroke="${c?"#fff":"#000"}" stroke-width="${c?10:5}" stroke-linecap="round"/><line ${d} stroke="#F2C230" stroke-width="${c?5:2.5}"/>`;
+      if(on)s+=`<text x="${Math.max(l.x0,l.x1)+2}" y="${Math.max(l.y0,l.y1)+16}" font-size="18" font-weight="700" fill="#F2C230" stroke="#000" stroke-width="4" paint-order="stroke">${width(l).toFixed(1)}</text>`});
+    const [x,y]=at(p,Math.min(40,plen(p)*.08));
+    s+=`<circle cx="${x}" cy="${y}" r="13" fill="${on?"#F2C230":"#000"}" stroke="#F2C230" stroke-width="2.2" ${pr?'stroke-dasharray="4.5 3.5"':""}/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" font-weight="700" fill="${on?"#000":"#F2C230"}">${t.n}</text>`;
+    return s}).join("");
+}
+function card(){
+  const m=img();
+  if(!m.tubes.length){$("#card").innerHTML=`<div class="empty">${m.computed?`The program found no myotube in this image. Click the myotubes yourself.`:"No width on this image yet: click a myotube."}</div>`;return}
+  const n=m.tubes.length, pr=m.tubes.filter(t=>isProp(m,t)).length;
+  let h=`<p class="prog">${found(m)}${n===planned?". Enter finishes the image.":""}</p>`;
+  if(pr)h+=`<p class="say"><span class="mark prop"></span> ${pr} proposed by the program. Delete wrong ones, click missing ones; Finish image confirms the rest.</p>`;
+  if(m.computed&&n<planned&&!m.finished)h+=`<p class="say">The program looked for ${planned} and there are ${n}. Click missing ones.</p>`;
+  h+='<div class="groups">';
+  for(const t of [...m.tubes].sort((a,b)=>a.n-b.n)){const on=sel&&sel.n===t.n;
+    h+=`<div class="mh ${on?"act":""}" data-n="${t.n}" role="button" tabindex="0">${on?"▾":"▸"}<i class="mark ${isProp(m,t)?"prop":""}" title="${isProp(m,t)?"Proposed by the program":"Yours"}"></i><span>Myotube ${t.n}</span>${short(t)?'<em class="chk">check</em>':""}<em style="font-style:normal">${t.lines.length<4?t.lines.length+" of 4":4}</em><b>${tmean(t).toFixed(1)}</b>${on?`<button class="del" data-dt="${t.n}" title="Delete myotube ${t.n}" aria-label="Delete myotube ${t.n}">×</button>`:""}</div>`;
+    if(on)h+=`<table class="w"><tbody>${t.lines.map((l,i)=>`<tr data-i="${i}" class="${sel.i===i?"sel":""}"><td>${i+1}</td><td class="num">${width(l).toFixed(1)}</td><td>${l.auto?"click":"hand"}</td><td class="num"><button class="del" data-d="${i}" aria-label="Delete this line">×</button></td></tr>`).join("")}</tbody></table>`}
+  const v=m.tubes.map(tmean);
+  h+=`</div><div class="stats"><div><small>Myotubes</small><b>${n}</b></div><div><small>Mean (µm)</small><b>${avg(v).toFixed(1)}</b></div><div><small>SD (µm)</small><b>${sd(v)===null?"–":sd(v).toFixed(1)}</b></div></div><p class="note">Over the myotube means, not over the lines.</p>`;
+  $("#card").innerHTML=h;
+}
+const table=(head,rows)=>`<table><thead><tr>${head.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+function tables(){
+  const out=imgs.map(m=>({m,t:m.tubes.filter(t=>!(onlyrev&&isProp(m,t)))})).filter(x=>x.t.length), b=v=>v?"True":"False";
+  const rows=out.flatMap(({m,t})=>t.flatMap(x=>x.lines.map((l,i)=>[m.name,i+1,x.n,x.by==="program"?"program":"person",b(l.auto),b(short(x)),width(l).toFixed(2)])));
+  $("#x1").innerHTML=rows.length?table(["image","line","myotube","chosen_by","auto","check","width_um"],rows.slice(0,6))+(rows.length>6?`<p class="note" style="padding:0 6px 6px">${rows.length-6} more rows</p>`:""):`<p class="note" style="padding:6px">Nothing to export yet.</p>`;
+  $("#x2").innerHTML=table(["image","reviewed","n_myotubes","n_program","n_lines","width_um","width_um_sd"],out.map(({m,t})=>{const v=t.map(tmean);return [m.name,b(m.finished),t.length,t.filter(x=>x.by==="program").length,t.reduce((s,x)=>s+x.lines.length,0),avg(v).toFixed(2),sd(v)===null?"":sd(v).toFixed(2)]}));
+}
+
+// ── the dialogs ──
+const comp=m=>!m.overview&&!m.finished;
+function openSeg(){
+  if(run&&run.queue.length>run.done){dlg={kind:"run"};return draw()}
+  dlg={kind:"choose",chosen:new Set(imgs.map((m,i)=>i).filter(i=>comp(imgs[i])&&!imgs[i].computed)),force:false};draw();
+}
+const todo=()=>[...dlg.chosen].filter(i=>dlg.force||!imgs[i].computed).sort();
+function start(queue){
+  clearInterval(run&&run.timer);
+  run={queue,names:queue.map(i=>imgs[i].name),done:0,rows:queue.map(()=>["wait","waiting"]),stopping:false,failed:[]};
+  dlg={kind:"run"};
+  const step=()=>{const i=run.queue[run.done];if(i===undefined){clearInterval(run.timer);return}
+    const m=imgs[i];
+    if(m.fails){m.fails--;run.failed.push(i);run.rows[run.done]=["fail","could not be computed – OSError"]}
+    else{if(!m.finished){propose(m);if(i===cur)sel=null}const n=m.tubes.length;run.rows[run.done]=["ok",!n?"no myotube found":n<planned?`${n} of ${planned} myotubes found`:`${n} myotubes`]}
+    run.done++;
+    if(run.stopping){for(let j=run.done;j<run.queue.length;j++)run.rows[j]=["wait","not started"];run.queue=run.queue.slice(0,run.done)}
+    else if(run.queue[run.done]!==undefined)run.rows[run.done]=["run","looking for myotubes …"];
+    if(run.done>=run.queue.length)clearInterval(run.timer);
+    draw()};
+  if(queue.length)run.rows[0]=["run","looking for myotubes …"];
+  run.timer=setInterval(step,900);draw();
+}
+function dialog(){
+  $("#shade").hidden=!dlg;if(!dlg)return;
+  const d=$("#dlg");let h="";
+  if(dlg.kind==="new"){
+    h=`<h4>New study</h4><p><b>1.  What do you want to measure?</b></p><div class="choices">${[["NK cells","Staining strength per cell"],["Tregs","FoxP3 and staining strength"],["Ki67 nuclei","Share of nuclei per grade"],["Myotubes","Width in µm"]].map(([a,b])=>`<div class="choice ${a==="Myotubes"?"on":""}"><b>${a}</b><br><span class="note">${b}</span></div>`).join("")}</div>
+    <p><b>2.  Where are the images?</b></p><p class="say">Scans, 7 images, 1 subject found in the file names</p>
+    <p><b>3.  What happens next</b></p><p>The app looks for ${planned||"the planned number of"} myotubes in every image and measures them. You delete wrong ones, click missing ones and finish each image. You get a table of all widths.</p>
+    <div class="row"><button class="link">Advanced settings</button><span class="sp"></span><button class="btn" data-a="close">Cancel</button><button class="btn primary" data-a="find">Find and review</button></div>`;
+  }else if(dlg.kind==="measure"){
+    h=`<h4>Measure</h4><p class="pt">Targets</p><p><label>Myotubes per image <select class="sel" id="tm">${[0,...Array.from({length:30},(_,i)=>i+1)].map(v=>`<option value="${v}" ${v===planned?"selected":""}>${v||"not set"}</option>`).join("")}</select></label></p>
+    <p><label>Positions per myotube <select class="sel"><option>4</option></select></label></p>
+    <p class="note">The program looks for this many myotubes. Your own count towards it. Positions are set by one click. More or fewer myotubes are allowed.</p>
+    <p class="note">${planned?"New studies start with 10.":"Not set: nothing is computed, you click the myotubes yourself."}</p>
+    <p class="pt">Pixel size</p><p>0.384 µm/px</p><div class="row"><span class="sp"></span><button class="btn primary" data-a="close">Save</button></div>`;
+  }else if(dlg.kind==="choose"){
+    const sel_=dlg.chosen.size,n=todo().length;
+    h=`<h4>Segmentation</h4><div class="row">Select: ${[["default","Not computed, counted"],["all","All"],["unc","Not computed"],["none","None"],["inv","Invert"]].map(([k,t])=>`<button class="btn" data-s2="${k}">${t}</button>`).join("")}</div>
+    <div class="row">Magnification <select class="sel"><option>All</option></select> Subject <select class="sel"><option>All</option></select></div>
+    <div class="tree"><div class="tr th"><span>Images</span><span>Myotubes</span></div><div class="tr">Subject P2_ME02</div>`;
+    for(const [mag,f] of [["10×",m=>!m.overview],["2.5×",m=>m.overview]]){const list=imgs.map((m,i)=>[m,i]).filter(([m])=>f(m));
+      h+=`<div class="tr l1"><span>${mag}</span><span>${list.filter(([m])=>m.computed).length} / ${list.length}</span></div>`;
+      for(const [m,i] of list)h+=`<label class="tr l2 ${comp(m)?"":"off"}"><input type="checkbox" data-c="${i}" ${dlg.chosen.has(i)?"checked":""} ${comp(m)?"":"disabled"}><span>${m.name}</span><span>${m.overview?"overview":m.finished?"finished":m.computed?"●":"○"}</span></label>`}
+    h+=`</div><label class="row"><input type="checkbox" id="force" ${dlg.force?"checked":""}> Compute again on images that are already computed</label>
+    ${dlg.force?'<p class="note">Replaces only proposals you have not changed. Your own and corrected myotubes stay.</p>':""}
+    <p>${planned?`Looks for ${planned} myotubes per image, 4 positions each.`:"Myotubes per image is not set, so there is nothing to look for."} <button class="link" data-a="measure">Change in Measure</button></p>
+    <p class="note">${BIAS}</p>
+    <div class="row"><span>${sel_} selected, ${n} to compute${n===sel_?"":`, ${sel_-n} already done`}</span><span class="sp"></span><button class="btn" data-a="close">Cancel</button><button class="btn primary" data-a="start" ${n&&planned?"":"disabled"}>Start</button></div>`;
+  }else{
+    const total=run.queue.length,over=run.done>=total,ok=run.done-run.failed.length;
+    h=`<h4>Segmentation</h4><div class="runcard"><div class="row" style="margin:0"><b>${over?`${ok} of ${total} computed`:run.stopping?`Stopping, ${run.done} done`:`${run.done} of ${total}`}</b><span class="sp"></span><span>${over?"":run.done?`about ${Math.max(1,Math.round((total-run.done)*.9))} s left`:"starting …"}</span></div>
+    <div class="bar2"><i style="width:${total?100*run.done/total:0}%"></i></div><span>${over?(run.failed.length?`${run.failed.length} image could not be computed – see the list.`:"All done."):`Now: ${imgs[run.queue[run.done]].name}`}</span></div>
+    <div class="runlist">${run.rows.map(([s,t],j)=>`<div class="${s}">${{ok:"✓",run:"◐",wait:"○",fail:"✕"}[s]}&nbsp;&nbsp; ${run.names[j]}, ${t}</div>`).join("")}</div>
+    <div class="row"><span class="note">${over?"Proposals are waiting in the images.":"You can close this window – segmentation goes on."}</span><span class="sp"></span>
+    ${over?"":`<button class="btn" data-a="stop" ${run.stopping?"disabled":""}>Stop after this image</button>`}${over&&run.failed.length?`<button class="btn" data-a="retry">Retry ${run.failed.length} failed</button>`:""}<button class="btn primary" data-a="close">${over?"Close":"Keep running in background"}</button></div>`;
+  }
+  d.innerHTML=h;
+}
+
+// ── gestures ──
+const snap=()=>{const m=img();return JSON.stringify([m.tubes,m.removed,m.finished,m.started])};
+const keep=()=>img().undo.push(snap());
+function undo(){const m=img(),s=m.undo.pop();if(!s)return;[m.tubes,m.removed,m.finished,m.started]=JSON.parse(s);sel=null;msg="";draw()}
+function touched(t){t.fixed=true;img().started=true}
+function remove(){
+  const m=img();if(!sel)return;const t=m.tubes.find(x=>x.n===sel.n);keep();
+  if(sel.i>=0&&t.lines.length>1){t.lines.splice(sel.i,1);touched(t);sel={n:t.n,i:-1}}
+  else{m.tubes=m.tubes.filter(x=>x!==t);if(t.by==="program")m.removed.push(t.k);m.started=true;sel=null}
+  msg="";draw();
+}
+function click(p){
+  const m=img();msg="";
+  if(shown){
+    for(const t of m.tubes){const i=t.lines.findIndex(l=>dist(p,[l.x0,l.y0],[l.x1,l.y1])<7);if(i>=0){sel={n:t.n,i};return draw()}}
+    for(const t of m.tubes){const q=path(t.k);if(q.slice(1).some((b,i)=>dist(p,q[i],b)<wAt(t.k,p[0])/2+3)){sel={n:t.n,i:-1};return draw()}}
+  }
+  let best=null;T.forEach((t,k)=>{const q=path(k),d=Math.min(...q.slice(1).map((b,i)=>dist(p,q[i],b)));if(d<wAt(k,p[0])/2+3&&(!best||d<best.d))best={k,d}});
+  if(!best||T[best.k][8]){sel=null;msg="No myotube found here. Drag lines across it by hand.";return draw()}
+  keep();const t={n:free(m),k:best.k,by:"person",fixed:true,lines:measure(best.k)};m.tubes.push(t);m.started=true;m.finished=false;sel={n:t.n,i:-1};draw();
+}
+function finish(){
+  const m=img();keep();m.finished=!m.finished;sel=null;msg="";
+  if(m.finished){const next=imgs.findIndex((x,i)=>i>cur&&!x.finished&&!x.overview);if(next>=0)cur=next}
+  draw();
+}
+svg.onclick=e=>{if(tool!=="width")return;const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());click([q.x,q.y])};
+$("#images").onclick=e=>{const b=e.target.closest("[data-img]");if(b){cur=+b.dataset.img;sel=null;msg="";draw()}};
+$("#finish").onclick=finish;$("#menuseg").onclick=openSeg;
+$("#card").onclick=e=>{const d=e.target.closest("[data-d]"),dt=e.target.closest("[data-dt]"),r=e.target.closest("tr[data-i]"),g=e.target.closest("[data-n]");
+  if(d){sel.i=+d.dataset.d;return remove()} if(dt){sel={n:+dt.dataset.dt,i:-1};return remove()}
+  if(r)sel.i=+r.dataset.i;else if(g)sel={n:+g.dataset.n,i:-1};else return;msg="";draw()};
+document.querySelector(".rail").onclick=e=>{const b=e.target.closest(".rb");if(!b)return;const k=b.dataset.k;
+  if(["select","note","width"].includes(k)){tool=k;document.querySelectorAll(".rb").forEach(x=>{if(["select","note","width"].includes(x.dataset.k))x.classList.toggle("on",x===b)})}
+  else if(k==="delete")return remove();else if(k==="outlines"){shown=!shown;b.classList.toggle("soft",!shown)}else if(k==="undo")return undo();else if(k==="contrast"||k==="split")b.classList.toggle("soft");draw()};
+$("#dlg").onclick=e=>{const a=e.target.dataset.a,s=e.target.dataset.s2;
+  if(s){const all=imgs.map((m,i)=>i).filter(i=>comp(imgs[i]));dlg.chosen=new Set(all.filter(i=>({default:!imgs[i].computed,all:true,unc:!imgs[i].computed,none:false,inv:!dlg.chosen.has(i)})[s]));return draw()}
+  if(a==="close")dlg=null;else if(a==="measure")dlg={kind:"measure"};else if(a==="start")return start(todo());
+  else if(a==="find"){if(planned){fresh();cur=0;sel=null;return start([0,1,2,3,4,5])}dlg=null}
+  else if(a==="stop")run.stopping=true;else if(a==="retry")return start([...run.failed]);else return;draw()};
+$("#dlg").onchange=e=>{const c=e.target.dataset.c;
+  if(c!==undefined)e.target.checked?dlg.chosen.add(+c):dlg.chosen.delete(+c);else if(e.target.id==="force")dlg.force=e.target.checked;else if(e.target.id==="tm")planned=+e.target.value;else return;draw()};
+$("#onlyrev").onchange=e=>{onlyrev=e.target.checked;draw()};
+document.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT")return;
+  if(e.key==="Escape"){dlg?dlg=null:sel=null;msg="";draw()}else if(dlg)return;
+  else if(e.key.toLowerCase()==="z"&&(e.metaKey||e.ctrlKey)){e.preventDefault();undo()}
+  else if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();remove()}
+  else if(e.key==="Enter"&&e.target.tagName!=="BUTTON")finish()});
+function scene(s){
+  document.querySelectorAll("#sc button").forEach(b=>b.classList.toggle("on",b.dataset.s===s));
+  sel=null;msg="";
+  if(s==="few"){planned=15;clearInterval(run&&run.timer);run=null;fresh();propose(imgs[0]);cur=0;dlg=null}
+  else if(s==="new")dlg={kind:"new"};else if(s==="seg")return openSeg();else if(s==="measure")dlg={kind:"measure"};else dlg=null;draw();
+}
+function mode(x){document.documentElement.classList.toggle("dark",x==="dark");document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.m===x))}
+$("#sc").onclick=e=>e.target.dataset.s&&scene(e.target.dataset.s);
+$("#th").onclick=e=>e.target.dataset.m&&mode(e.target.dataset.m);
+$("#biastext").textContent=BIAS;
+$("#bg").innerHTML=`<rect width="1000" height="750" fill="#04100A"/>`+T.map((t,k)=>{const p=path(k), w=t[5], faint=t[8];
+  return `<g ${faint?'filter="url(#blur)" opacity=".6"':""}><polyline points="${p.join(" ")}" fill="none" stroke="#1F7A45" stroke-width="${w}" stroke-linecap="round" opacity="${k%3?.8:.6}"/><polyline points="${p.join(" ")}" fill="none" stroke="#3DB56A" stroke-width="${w*.5}" opacity="${k%2?.45:.3}"/></g>`}).join("")
+  +`<rect x="850" y="718" width="${100}" height="6" fill="#fff"/><text x="900" y="712" text-anchor="middle" font-size="18" fill="#fff">100 µm</text>`;
+// start: images in every state
+fresh();propose(imgs[0]);imgs[0].finished=true;propose(imgs[1]);propose(imgs[2]);
+// self-check: same seed same tubes; own and corrected stay, removed stay out, never more than planned
+{const a=image("x"),b=image("x");propose(a);propose(b);console.assert(JSON.stringify(a.tubes)===JSON.stringify(b.tubes),"seed");
+ const gone=a.tubes[0].k,mine=a.tubes[1];mine.fixed=true;a.tubes.shift();a.removed.push(gone);propose(a);
+ console.assert(a.tubes.includes(mine)&&!a.tubes.some(t=>t.k===gone)&&a.tubes.length<=planned,"again")}
+draw();
+const h=location.hash.slice(1).split("-");if(h[0])scene(h[0]);if(h[1]==="dark")mode("dark");
+</script></body></html>

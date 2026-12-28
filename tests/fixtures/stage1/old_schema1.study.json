@@ -1,0 +1,16 @@
+{
+ "delimiters": [
+  "_"
+ ],
+ "roles": [
+  "proband",
+  "bildnr"
+ ],
+ "created_at": "2026-01-01T00:00:00",
+ "name": "Old schema1",
+ "settings": {
+  "threshold": 0.07,
+  "pos_threshold": 0.1,
+  "method": "hybrid"
+ }
+}

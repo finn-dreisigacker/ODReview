@@ -124,7 +124,8 @@ STEPS = [
              "ones (e.g. Ki67-negative nuclei), move I₀ fields, leave notes for discussion (N, not exported) "
              "and mark images as reviewed. Only confirmed cells enter summary.csv; cells.csv lists all kept "
              "cells with a confirmed column. The export writes cells.csv (one row per cell), summary.csv, "
-             "settings.json, overlay PNGs and an Excel file.",
+             "settings.json, overlay PNGs and an Excel file. "
+             "In myotube studies nothing is segmented: File › Segmentation looks for myotubes in every image (all it finds, or a set number; Study › Measure, with the minimum length and the pixel size in px/µm or µm/px) and measures them. I shows the found layer: a band from the first to the last width line, interpolated between the lines. Delete wrong ones, click missing ones; one click in a myotube follows it and sets the width lines, drag a line or one of its ends to correct it, draw one across where the click finds nothing. Finishing an image confirms the rest. “Compute again” replaces only proposals you have not changed; deleted ones are not proposed again. The program finds short, blurred and vacuolated myotubes less often than long, sharp ones. If a treatment shortens or damages myotubes, the mean can shift. Check the proposals and add missing myotubes by hand. Exported as widths.csv (chosen_by says who chose the myotube) and, per image, widths_images.csv; “reviewed images only” leaves unconfirmed proposals out, and review packages do not contain them. Reviewers measure by hand, and returned packages bring their own lines back.",
      "params": [("cells.csv", "subject, group, od, i0, status …"), ("summary.csv", "n, OD mean/SD/median, share positive"),
                 ("Exported", "reviewed images (default)")],
      "f": ["share"]},

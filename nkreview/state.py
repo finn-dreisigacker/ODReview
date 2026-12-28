@@ -130,7 +130,11 @@ class Review:
     notes: dict = field(default_factory=dict)
     note: str = ""
     marks: list = field(default_factory=list)           # comment circles: {"x", "y", "r", "text"}, image px
-    widths: list = field(default_factory=list)          # myotube widths (test): {"x0","y0","x1","y1","auto"}, image px
+    widths: list = field(default_factory=list)          # width lines in image px: {"x0","y0","x1","y1","auto"[,"by","myotube","path"]}
+    # myotube studies: paths of deleted proposals (not proposed again), and whether the program has
+    # looked at this image. Left out of the file while empty.
+    removed: list = field(default_factory=list)
+    computed: bool | str = False                    # str: the settings it was computed with
     classification: str = ""                         # include / maybe / exclude set in the review; '' = start value
     workflow: str = ""                                  # Pipeline.fingerprint() it was made with; "" = unknown
     counted: bool | None = None                         # E: counts toward the results; None = objective default
@@ -174,11 +178,16 @@ class Review:
         d.update(write({k: d[k] for k in LEGACY}, d), schema=2)
         if not self.image_id or self.image_id.get("name") != Path(image).name:
             d["image_id"] = {"name": Path(image).name, "sha256": _sha256(Path(image))}
-        for k in LEGACY:
+        for k in (*LEGACY, *(k for k in ("removed", "computed") if not d[k])):
             del d[k]
         _write_json(p, d)
         self.schema, self.image_id = 2, d["image_id"]
         self.objects, self.labels, self.image_labels = d["objects"], d["labels"], d["image_labels"]
+
+
+def tubes_path(folder: Path, image: Path) -> Path:
+    """Where the worker leaves the myotubes it found, until the window puts them into the review."""
+    return Review.path(folder, image).with_name(Review.path(folder, image).name.replace("_review.json", "_tubes.json"))
 
 
 def backup_review(folder: Path, image: Path) -> None:

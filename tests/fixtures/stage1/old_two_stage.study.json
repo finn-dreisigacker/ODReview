@@ -1,0 +1,194 @@
+{
+ "delimiters": [
+  "_"
+ ],
+ "roles": [
+  "proband",
+  "bildnr"
+ ],
+ "created_at": "2026-01-01T00:00:00",
+ "name": "Old two_stage",
+ "target": "kern",
+ "schema_version": 3,
+ "pipeline": {
+  "template": "two_stage",
+  "nodes": [
+   {
+    "id": "import",
+    "type": "import",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "objective",
+    "type": "objective",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "preprocess",
+    "type": "preprocess",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "propose_dab",
+    "type": "propose",
+    "params": {
+     "model": "dab"
+    },
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "propose_instanseg_rgb",
+    "type": "propose",
+    "params": {
+     "model": "instanseg_rgb"
+    },
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "propose_nuclei",
+    "type": "propose",
+    "params": {
+     "model": "nuclei"
+    },
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "propose_instanseg",
+    "type": "propose",
+    "params": {
+     "model": "instanseg"
+    },
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "merge",
+    "type": "merge",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "check",
+    "type": "check",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "review",
+    "type": "review",
+    "params": {
+     "rounds": 2
+    },
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "i0",
+    "type": "i0",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "measure",
+    "type": "measure",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   },
+   {
+    "id": "export",
+    "type": "export",
+    "params": {},
+    "version": 1,
+    "enabled": true,
+    "pos": null
+   }
+  ],
+  "edges": [
+   [
+    "import",
+    "objective"
+   ],
+   [
+    "objective",
+    "preprocess"
+   ],
+   [
+    "preprocess",
+    "propose_dab"
+   ],
+   [
+    "preprocess",
+    "propose_instanseg_rgb"
+   ],
+   [
+    "preprocess",
+    "propose_nuclei"
+   ],
+   [
+    "preprocess",
+    "propose_instanseg"
+   ],
+   [
+    "propose_dab",
+    "merge"
+   ],
+   [
+    "propose_instanseg_rgb",
+    "merge"
+   ],
+   [
+    "propose_nuclei",
+    "merge"
+   ],
+   [
+    "propose_instanseg",
+    "merge"
+   ],
+   [
+    "merge",
+    "check"
+   ],
+   [
+    "check",
+    "review"
+   ],
+   [
+    "review",
+    "i0"
+   ],
+   [
+    "i0",
+    "measure"
+   ],
+   [
+    "measure",
+    "export"
+   ]
+  ]
+ }
+}

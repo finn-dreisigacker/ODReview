@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview: Maßstab, Mindestlänge und Ebene (Mockup)</title>
+<style>
+/* Farben 1:1 aus nkreview/theme.py */
+:root{--bg:#FAFBFC;--side:#F2F4F7;--panel:#FFFFFF;--tool:#FFFFFF;--stat:#F2F4F7;--canvas:#FFFFFF;--alt:#E8ECF2;--fg:#1A2233;--fg2:#5A6577;--muted:#616B7C;--line:#E3E7EE;--acc:#2161D9;--onacc:#FFFFFF;--warn:#975E0C;--ok:#1B7A4D;color-scheme:light}
+.dark{--bg:#1B2330;--side:#232C3B;--panel:#1F2837;--tool:#2A3445;--stat:#181F2B;--canvas:#11161F;--alt:#2A3447;--fg:#E8ECF2;--fg2:#98A2B3;--muted:#969DAA;--line:#364152;--acc:#5B9CFF;--onacc:#1B2330;--warn:#F5A742;--ok:#4CC596;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg);padding-bottom:30px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px}.top h1{font-size:15px;margin:0 auto 0 0}
+.seg{display:inline-flex;background:var(--alt);border-radius:8px;padding:2px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
+.seg button{color:var(--fg2);padding:4px 12px;border-radius:6px}.seg button.on{background:var(--panel);color:var(--fg);font-weight:600}
+.scroll{overflow-x:auto;padding:0 20px}
+.win{min-width:1040px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--tool);border-bottom:1px solid var(--line)}
+.bar .sp{margin-right:auto}.nav{display:flex;gap:6px;align-items:center;padding:5px 9px;border-radius:8px}
+.prim{background:var(--acc);color:var(--onacc);font-weight:600;padding:6px 12px;border-radius:8px}
+.body{display:grid;grid-template-columns:200px minmax(0,1fr) 340px;height:660px}
+.list{background:var(--side);border-right:1px solid var(--line);padding:8px;overflow:auto}
+.pt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.grp{font-weight:600;margin:8px 0 2px}.it{display:flex;gap:6px;align-items:center;padding:3px 8px;border-radius:6px;color:var(--fg)}.it.on{background:var(--alt);font-weight:600}.it svg{color:var(--muted)}.it.done svg{color:var(--ok)}.it.st svg{color:var(--acc)}
+.mid{display:flex;flex-direction:column;min-width:0}
+.head{display:flex;align-items:center;gap:8px;padding:6px 10px}.head b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.combo{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:3px 8px}
+.banner{margin:0 10px 6px;color:var(--fg2)}
+.stage{display:flex;flex:1;min-height:0}
+.rail{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;background:var(--side);border-right:1px solid var(--line)}
+.rb{display:flex;flex-direction:column;align-items:center;gap:1px;width:60px;padding:4px 0;border-radius:10px;color:var(--fg2);font-size:11px}
+.rb.on{background:var(--acc);color:var(--onacc);font-weight:600}.rb.soft{background:color-mix(in srgb,var(--acc) 10%,var(--panel));color:var(--acc)}
+.rb:disabled{opacity:.45;cursor:default}.sep{height:1px;width:48px;background:var(--line);margin:3px 0}.grow{flex:1}
+.canvas{flex:1;background:var(--canvas);display:flex;align-items:center;justify-content:center;min-width:0;padding:6px}
+.canvas svg{width:100%;height:100%;touch-action:none;user-select:none}
+.right{border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.ph{padding:8px 12px;border-bottom:1px solid var(--line)}.ph .r{display:flex;align-items:center;gap:8px}.ph b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card{margin:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11px;color:var(--muted);font-weight:600}
+.w tbody tr{cursor:pointer}.w tbody tr.sel{background:color-mix(in srgb,var(--acc) 14%,var(--panel))}.num{text-align:right;font-variant-numeric:tabular-nums}
+.del{color:var(--muted);padding:0 4px;border-radius:5px}.del:hover{background:var(--alt);color:var(--fg)}
+.stats{display:flex;gap:8px;margin-top:10px}.stats div{flex:1;background:var(--alt);border-radius:8px;padding:6px 8px}.stats small{display:block;color:var(--fg2)}.stats b{font-size:15px;font-variant-numeric:tabular-nums}
+.empty{color:var(--fg2);text-align:center;padding:22px 6px}
+.warnbox{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px}.warnbox button{color:var(--acc);font-weight:600;padding:4px 0 0}
+.status{display:flex;justify-content:space-between;gap:10px;padding:4px 12px;background:var(--stat);border-top:1px solid var(--line);color:var(--fg2)}
+.new{display:inline-block;font-size:10px;font-weight:700;color:var(--onacc);background:var(--acc);border-radius:4px;padding:0 4px;vertical-align:middle}
+.cap{color:var(--fg2);margin:8px 20px 18px;max-width:900px}
+section{margin:0 20px;max-width:900px}h2{font-size:14px;margin:22px 0 8px}
+.no{color:var(--muted);font-weight:600}.yes{font-weight:600}
+code{background:var(--alt);border-radius:4px;padding:0 3px}li{margin:3px 0}
+[hidden]{display:none!important}
+.right{overflow:auto}
+#sc{flex-wrap:wrap}.seg button{white-space:nowrap}
+.prog{font-weight:600;font-size:14px;margin:0 0 6px}
+.mh{display:flex;width:100%;gap:8px;align-items:center;padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.mh span:first-of-type{margin-right:auto}.mh b{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.mh{cursor:pointer}.mh.act{background:var(--alt);font-weight:600;border-left:3px solid var(--acc)}.chk{color:var(--warn);font-size:11px;font-weight:600}
+.groups{margin-top:8px}.groups table{margin-bottom:2px}.groups td:first-child{width:28px;color:var(--muted)}
+.station select,.station input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.note{color:var(--fg2);font-size:12px;margin:6px 0 0}
+.station{display:grid;grid-template-columns:250px minmax(0,1fr);border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.station>div{padding:12px}.station>div:first-child{background:var(--side);border-right:1px solid var(--line)}
+.station label{display:block;margin:6px 0}.station label select,.station label input{display:block;margin-top:2px;width:140px}
+.xs{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}.xs table{font-size:12px;white-space:nowrap}
+@media(max-width:700px){.station{grid-template-columns:1fr}}
+
+.win{position:relative}.body{height:700px}
+.it{cursor:pointer;width:100%;text-align:left}
+.shade{position:absolute;inset:0;background:rgba(10,16,32,.35);display:flex;align-items:flex-start;justify-content:center;padding:34px 12px;overflow:auto;z-index:5}
+.dlg{width:min(720px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.dlg h4{margin:0 0 10px;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.row .sp{margin-right:auto}
+.btn{border:1px solid var(--line);border-radius:8px;padding:4px 11px;background:var(--panel)}.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
+.btn:disabled,.prim:disabled{opacity:.45;cursor:default}.link{color:var(--acc);padding:0;text-decoration:underline}
+.tree{border:1px solid var(--line);border-radius:8px;max-height:250px;overflow:auto;margin-bottom:8px}
+.tr{display:flex;gap:8px;align-items:center;padding:3px 10px}.tr span:last-child{margin-left:auto;color:var(--fg2)}.tr.l1{padding-left:28px}.tr.l2{padding-left:48px}.tr.off{opacity:.5}.tr.th{font-size:11px;color:var(--muted);border-bottom:1px solid var(--line)}
+.runcard{background:var(--alt);border-radius:10px;padding:14px 16px;margin-bottom:8px}.runcard b{font-size:20px}
+.bar2{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}.bar2 i{display:block;height:100%;background:var(--acc)}
+.runlist{border:1px solid var(--line);border-radius:8px;height:190px;overflow:auto;padding:6px 10px;margin-bottom:8px}
+.runlist div{padding:2px 0}.ok{color:var(--ok)}.run{color:var(--acc)}.wait{color:var(--muted)}.fail{color:var(--warn)}
+.mark{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.6px solid var(--fg2);flex:none}.mark.prop{border-style:dashed}
+.say{background:var(--alt);border-radius:8px;padding:7px 10px;margin:0 0 6px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.choice{border:1px solid var(--line);border-radius:10px;padding:9px 11px}.choice.on{border:2px solid var(--acc)}
+.sel{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.list .it svg.done{color:var(--ok)}.list .it svg.st{color:var(--acc)}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}.tbl table{font-size:12px;white-space:nowrap}
+@media(max-width:640px){.choices{grid-template-columns:1fr}}
+@media(max-width:1100px){.shade{position:fixed;padding:16px 10px}}
+
+.win{min-width:1040px}.body{height:720px}.card{font-size:13px}.right{overflow:auto}
+.form{display:grid;grid-template-columns:360px minmax(0,1fr);border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden;max-width:1100px;margin:0 auto}
+.form>div{padding:14px 16px;min-width:0}.form>div:first-child{background:var(--side);border-right:1px solid var(--line)}
+@media(max-width:900px){.form{grid-template-columns:minmax(0,1fr)}.form>div:first-child{border-right:0;border-bottom:1px solid var(--line)}}
+.dlg2{width:640px;max-width:100%;margin:0 auto;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px 18px}
+.form h3,.dlg2 h3{margin:0 0 6px;font-size:15px}
+.fl{margin:10px 0 2px;font-weight:600;display:block}.in{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-width:100%}
+.in:disabled{opacity:.55}.pxrow{display:flex;gap:6px;flex-wrap:wrap}.pxrow input{width:120px}
+.sub{color:var(--fg2);font-size:12px;margin:3px 0}.warnq{border-left:3px solid var(--warn);padding:2px 8px;font-size:12px;margin:5px 0}
+.act{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.pic{background:var(--canvas);border:1px solid var(--line);border-radius:8px}.pic svg,.canvas svg{display:block;width:100%}
+.canvas svg{height:100%}
+.sw{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;color:var(--fg2);margin:0 20px 10px}.sw label{display:flex;gap:6px}
+section{margin:0 20px;max-width:900px}.stage1{padding:0 20px}
+</style></head><body>
+<div class="top"><h1>Maßstab, Mindestlänge, Ebene (Mockup, keine App)</h1>
+<div class="seg" id="sc"><button data-s="measure" class="on">1. Measure</button><button data-s="new">2. Neue Studie</button><button data-s="main">3. Bild prüfen (Taste I)</button></div>
+<div class="seg" id="th"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></div></div>
+<p class="cap" style="margin-top:0">Alles ist anklickbar. <b>Bild, Schläuche und Zahlen darin sind erfunden.</b> Gemessen sind nur die Zahlen in den Abschnitten unten.</p>
+<div class="sw"><span>Mockup-Schalter:</span><label><input type="checkbox" id="filepx">Datei bringt eigene Pixelgröße mit</label><label><input type="checkbox" id="comppx">Wert unter Settings › Display gesetzt</label></div>
+
+<div class="stage1" id="s-measure"><div class="form">
+<div><h3>Measure</h3>
+<span class="fl">Pixel size</span><div id="pxM"></div>
+<label class="fl" for="planM">Myotubes per image</label><select class="in" id="planM"></select>
+<p class="sub">The program looks for this many myotubes. Your own count towards it. “all found” takes every one it finds.</p>
+<label class="fl" for="minM">Minimum length <span class="new">new</span></label><div id="minBox"></div>
+<div class="act"><button class="btn" data-a="cancel">Cancel</button><button class="btn primary" data-a="save">Save</button></div>
+<p class="sub" id="saved"></p></div>
+<div><p class="pt">Preview: check against the picture</p><div class="pic"><svg id="prev" viewBox="0 0 2592 1944" role="img" aria-label="Example image with scale bar"></svg></div>
+<p class="sub" id="prevnote"></p><div class="tbl"><table><thead><tr><th>Line</th><th>Myotube</th><th>Width</th><th>Pixel size from</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</div></div>
+
+<div class="stage1" id="s-new" hidden><div class="dlg2"><h3>New study</h3><p class="sub">1. Myotubes chosen. 2. Folder <b>Myotuben</b>, 12 images.</p>
+<div id="newpx"></div>
+<p class="fl">3. What happens next</p><p id="next"></p>
+<div class="act"><button class="btn">Cancel</button><button class="btn primary" data-a="find">Find and review</button></div><p class="sub" id="newmsg"></p></div></div>
+
+<div id="s-main" hidden><div class="scroll"><div class="win">
+<div class="bar"><button class="nav">Choose study</button><button class="nav">Search ⌘K</button><span class="sp"></span><button class="prim" id="finish">Finish image</button><button class="nav">Settings</button></div>
+<div class="body">
+<div class="list"><p class="pt">Images</p><div class="it on">○ 1.tif</div><div class="it">○ 2.tif</div><div class="it">○ 3.tif</div></div>
+<div class="mid"><div class="head"><b>1.tif</b><span class="combo">Original</span></div><div class="banner" id="banner"></div>
+<div class="stage"><div class="rail"><button class="rb " data-k="select" title="Select (1)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l12 7-5.5 1.5L10 18z"/></svg><span>Select</span></button><button class="rb " data-k="note" title="Note (3)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10l-4 4H5z"/><path d="M15 19v-4h4"/><path d="M8 9h8M8 12h5"/></svg><span>Note</span></button><button class="rb on" data-k="width" title="Width (4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/><path d="M4 4v16M20 4v16" stroke-dasharray="2 2"/></svg><span>Width</span></button><button class="rb " data-k="delete" title="Delete (Del)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Delete</span></button><i class="sep"></i><button class="rb " data-k="contrast" title="Contrast (K)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>Contrast</span></button><button class="rb tog" data-k="outlines" title="Outlines (O)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c4.5 0 7.5 3 7.5 7s-3.5 8-8 8-7-3-7-7.5 3-7.5 7.5-7.5z"/></svg><span>Outlines</span></button><button class="rb tog" data-k="layer" title="Show the found layer (I). Only the lines are measured; the band between them is interpolated."><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9c6-3 12 3 18 0v6c-6 3-12-3-18 0z" fill="currentColor" fill-opacity=".3"/></svg><span>Layer <span class="new">new</span></span></button><button class="rb " data-k="split" title="Split (V)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></svg><span>Split</span></button><button class="rb " data-k="fit" title="Fit (F)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button><span class="grow"></span><button class="rb " data-k="undo" title="Undo (⌘Z)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button></div><div class="canvas"><svg id="img" viewBox="0 0 2592 1944" preserveAspectRatio="xMidYMid meet"></svg></div></div></div>
+<div class="right"><div class="ph"><div class="r"><b>1.tif</b><span id="count"></span></div></div><div class="card"><h3>Widths</h3><div id="card"></div></div></div>
+</div><div class="status"><span id="status"></span><span>Zoom 24 %</span></div></div></div>
+<p class="cap">Taste <b>I</b> oder der Knopf „Layer“ zeigt die gefundene Ebene. <b>Leertaste</b> oder <b>O</b> blendet alles aus. <b>Del</b> löscht den gewählten Schlauch. Ein Klick auf einen Schlauch ohne Linien misst ihn als deinen.</p></div>
+
+<section>
+<h2>Pixelgröße: ein Wert, zwei Schreibweisen</h2>
+<ul>
+<li>Gespeichert wird weiter nur µm/px, in der Studie. Die Einheit ist eine Anzeige-Einstellung dieses Rechners, bei Myotuben vorbelegt mit „px/µm (Fiji)“.</li>
+<li><b>Nachkommastellen:</b> mit 3 wie heute wird aus 2,6208 px/µm der Wert 0,382 und daraus 2,6178. Vorschlag: mit 8 Stellen speichern; angezeigt werden px/µm mit 4 und µm/px mit 6 Stellen. Studien, in denen schon 0,382 steht, zeigen 2,6178: einmal neu eintippen.</li>
+<li><b>Wann es wirkt:</b> Breiten liegen in Pixeln vor. Nach „Save“ folgen Karte, Tabelle und Export sofort, nichts muss neu gemessen oder berechnet werden.</li>
+<li><b>Reihenfolge:</b> Wert aus der Bilddatei, sonst Studie, sonst Settings › Display, sonst px.</li>
+<li><b>Hinweis statt Sperre:</b> über 1,5 µm/px (100 µm kürzer als 67 px) oder unter 0,05 µm/px erscheint ein leiser Satz. Bei sehr kleiner Vergrößerung kann der Wert trotzdem stimmen.</li>
+</ul>
+<h2>Mindestlänge: eine Grenze für beides</h2>
+<p>Empfehlung: <b>ein</b> Wert. Das Programm schlägt nichts Kürzeres vor, und eigene kürzere Linien bekommen „check“. So heißt „check“ genau: das Programm hätte diesen Schlauch nicht genommen. Ohne Eintrag gilt die heutige Regel (20 % der Bildbreite). Ohne Pixelgröße ist das Feld gesperrt und die 20 % gelten; ein früher eingetragener Wert bleibt gespeichert. „check“ wird beim Anzeigen berechnet: eine neue Grenze ändert also auch die Spalte <code>check</code> vorhandener Messungen. Vorschläge ändern sich erst mit „Compute again“. Unter etwa 45 µm wirkt die Grenze nicht, weil vier Positionen Platz brauchen.</p>
+<h2>„all found“</h2>
+<p>Gemessen an den 12 echten Bildern (Kopien), Mindestlänge wie heute, 4 Positionen, drei Bilder gleichzeitig:</p>
+<div class="tbl"><table><thead><tr><th>Versuche je Bild</th><th>Schläuche je Bild</th><th>zusammen</th><th>Zeit je Bild</th></tr></thead><tbody>
+<tr><td>500</td><td>15 bis 20 (bei 20 abgeschnitten)</td><td>233</td><td>5 bis 8 s</td></tr>
+<tr><td><b>1000</b></td><td><b>18 bis 34</b></td><td><b>310</b></td><td><b>10 bis 14 s</b></td></tr>
+<tr><td>2000</td><td>18 bis 35</td><td>331</td><td>16 bis 23 s</td></tr></tbody></table></div>
+<p>Empfehlung: 1000 feste Versuche, keine Höchstzahl an Schläuchen. „all found“ heißt damit ehrlich „alle, die in 1000 Versuchen gefunden wurden“; doppelt so viele Versuche bringen im Schnitt keine zwei Schläuche mehr. Ohne geplante Zahl gibt es kein „x of y“, keinen Satz „looked for y“, und „Finish image“ (Enter) geht jederzeit. Die Karte sagt „28 myotubes“.</p>
+<h2>Die Ebene (Taste I)</h2>
+<ul>
+<li>Nur in Myotuben-Studien. In Zellstudien bleibt I bei den I₀-Feldern.</li>
+<li>Gemessen sind nur die Linien. Das Band dazwischen ist <b>interpoliert</b>; vor der ersten und nach der letzten Linie gibt es keines, weil dort nichts gemessen wurde.</li>
+<li>Von Hand gezogene Schläuche ohne Pfad zeigen nur ihre Linien. Vorschlag und eigener Schlauch bleiben am Kreis unterscheidbar (gestrichelt oder voll).</li>
+<li>Beim Start aus. Knopf „Layer“ an der Stelle, wo Zellstudien „I₀ fields“ haben.</li>
+</ul>
+<h2>Keine Wahl „die 5 dicksten“</h2>
+<p>An den 12 echten Bildern ergaben die 5 dicksten Schläuche 24,6 µm, alle gefundenen 17,6 µm: <b>39 % mehr</b>. Und der Wert steigt mit der Zahl der Schläuche im Bild: je mehr zur Auswahl stehen, desto dicker sind die fünf dicksten. Bilder mit vielen Schläuchen sähen dicker aus, ohne es zu sein. Das Paper (Cells 2026, 15(19):1816) wählt 5 je Bild zufällig. Gemessen an Schläuchen von etwa 200 µm oder mehr, die das Programm fand, 19 bis 32 je Bild.</p>
+</section>
+
+<script>
+const $=s=>document.querySelector(s), W=2592, H=1944, BAR=262.08;
+// invented tubes: y at x=0, slope, amplitude, period, width, from x, to x (image px)
+const T=Array.from({length:26},(_,k)=>{const r=(a)=>{const v=Math.sin((k+1)*a)*43758.5;return v-Math.floor(v)};
+ const len=k%6===5?220+r(3)*200:600+r(5)*1500, a=40+r(7)*(W-80-len);
+ return {y:60+k*72+r(9)*16,m:.02+r(2)*.03,amp:8+r(4)*22,per:220+r(6)*200,w:34+r(8)*34,a:Math.max(30,a),b:Math.min(W-30,a+len)}});
+const ORDER=[3,11,18,7,22,1,14,9,24,16,5,20,0,12,17,8,23,2,15,10,25,4,19,6,21,13];
+const yAt=(t,x)=>t.y+t.m*x-60+t.amp*Math.sin(x/t.per);
+const path=k=>{const t=T[k],n=Math.ceil((t.b-t.a)/40);return Array.from({length:n+1},(_,i)=>{const x=t.a+(t.b-t.a)*i/n;return [x,yAt(t,x)]})};
+const plen=p=>p.slice(1).reduce((s,b,i)=>s+Math.hypot(b[0]-p[i][0],b[1]-p[i][1]),0);
+const widthAt=(k,f)=>T[k].w*(1+.22*Math.sin(f*7+k));
+function cross(k,f){const t=T[k],x=t.a+(t.b-t.a)*f,y=yAt(t,x),dy=t.m+t.amp/t.per*Math.cos(x/t.per),n=Math.hypot(1,dy),w=widthAt(k,f)/2;
+ return {x,y,w:w*2,x0:x+dy/n*w,y0:y-w/n,x1:x-dy/n*w,y1:y+w/n}}
+const POS=[.2,.4,.6,.8];
+
+let stored={um:.38156288,plan:10,min:0}, draft={...stored}, unit="pxum", state="measure", raw=null, layer=false, shown=true, sel=null, own=[], removed=[];
+const num=(v,d)=>String(+v.toFixed(d));
+const FILE_UM=.3845, COMP_UM=.384;
+const eff=s=>$("#filepx").checked?[FILE_UM,"file"]:s.um?[s.um,"study"]:$("#comppx").checked?[COMP_UM,"this computer"]:[0,""];
+const minPx=s=>{const um=eff(s)[0];return s.min&&um?s.min/um:.2*W};
+const isShort=(k,s)=>plen(path(k))<minPx(s);
+const tubes=s=>{const p=ORDER.filter(k=>!isShort(k,s)&&!removed.includes(k)&&!own.includes(k));
+ const n=s.plan==="all"?p.length:s.plan?Math.max(0,s.plan-own.length):0;
+ return [...own.map(k=>({k,own:true})),...p.slice(0,n).map(k=>({k,own:false}))]};
+const wtext=(px,s)=>{const um=eff(s)[0];return um?(px*um).toFixed(1)+" µm":Math.round(px)+" px"};
+
+function pxField(id){
+ const um=draft.um, val=raw!==null?raw:um?num(unit==="pxum"?1/um:um,unit==="pxum"?4:6):"";
+ return '<div class="pxrow"><input class="in" id="'+id+'" data-px="1" inputmode="decimal" aria-label="Pixel size" placeholder="not set" value="'+val+'"><select class="in" data-unit="1" aria-label="Unit"><option value="pxum" '+(unit==="pxum"?"selected":"")+'>px/µm (Fiji)</option><option value="umpx" '+(unit==="umpx"?"selected":"")+'>µm/px</option></select></div><div id="'+id+'-info">'+pxInfo()+"</div>";
+}
+function pxInfo(){
+ const um=draft.um; let h="";
+ if(um){h+='<p class="sub">= '+(unit==="pxum"?num(um,6)+" µm/px":num(1/um,4)+" px/µm")+". A 100 µm scale bar is <b>"+Math.round(100/um)+" px</b> long.</p>";
+  if(um>1.5||um<.05)h+='<div class="warnq">100 µm would be '+Math.round(100/um)+" px, the whole image "+num(W*um/1000,2)+" mm wide. Is the unit right?</div>"}
+ else h+='<p class="sub">'+($("#comppx").checked?"Not set: the value from Settings › Display is used ("+num(1/COMP_UM,4)+" px/µm).":"Not set: widths stay in px.")+"</p>";
+ if($("#filepx").checked)h+='<div class="warnq">This image’s file says '+num(FILE_UM,4)+" µm/px ("+num(1/FILE_UM,4)+" px/µm). That counts first; your value is for files without one.</div>";
+ return h;
+}
+function minField(){
+ const um=eff(draft)[0];
+ return '<input class="in" id="minM" type="number" min="50" max="1000" step="10" style="width:120px" value="'+(draft.min&&um?draft.min:"")+'" placeholder="'+(um?Math.round(.2*W*um):"20 % width")+'" '+(um?"":"disabled")+"> "+(um?"µm":"")+
+ '<p class="sub">'+(!um?"Without a pixel size the rule stays 20 % of the image width"+(draft.min?"; your "+draft.min+" µm is kept for later.":"."):draft.min?"Shorter myotubes are not proposed. Your own shorter ones are marked “check”.":"Empty: 20 % of the image width, about "+Math.round(.2*W*um)+" µm here. Shorter ones are not proposed; your own are marked “check”.")+"</p>";
+}
+const planOptions=p=>[[0,"not set"],...Array.from({length:30},(_,i)=>[i+1,i+1]),["all","all found"]].map(([v,n])=>'<option value="'+v+'" '+(String(v)===String(p)?"selected":"")+">"+n+"</option>").join("");
+
+// ── picture ─────────────────────────────────────────
+const tubeBg=k=>{const p=path(k);return '<polyline points="'+p.map(a=>a.map(Math.round).join(",")).join(" ")+'" fill="none" stroke="#1f7a22" stroke-opacity=".75" stroke-width="'+Math.round(T[k].w)+'" stroke-linecap="round"/>'};
+const background=()=>'<rect width="'+W+'" height="'+H+'" fill="#07200a"/>'+T.map((_,k)=>tubeBg(k)).join("")+
+ '<line x1="2250" y1="1850" x2="'+(2250+BAR)+'" y2="1850" stroke="#fff" stroke-width="12"/><text x="'+(2250+BAR/2)+'" y="1825" fill="#fff" font-size="52" text-anchor="middle">100 µm</text>';
+function band(k){
+ const c=[];for(let i=0;i<=24;i++){const f=.2+.6*i/24, j=Math.min(2,Math.floor((f-.2)/.2)), u=(f-POS[j])/.2, a=cross(k,POS[j]), b=cross(k,POS[j+1]), here=cross(k,f);
+  const w=a.w+(b.w-a.w)*u, s=w/here.w;c.push([[here.x+(here.x0-here.x)*s,here.y+(here.y0-here.y)*s],[here.x+(here.x1-here.x)*s,here.y+(here.y1-here.y)*s]])}
+ return '<polygon points="'+[...c.map(x=>x[0]),...c.map(x=>x[1]).reverse()].map(a=>a.map(Math.round).join(",")).join(" ")+'" fill="#F2C230" fill-opacity=".33" stroke="#F2C230" stroke-width="3" stroke-opacity=".7"/>';
+}
+function draw(){
+ const list=tubes(stored), n=list.length;
+ if(sel!==null&&!list.some(t=>t.k===sel))sel=null;
+ let h=background();
+ if(shown)list.forEach((t,i)=>{const p=path(t.k),on=t.k===sel;
+  if(layer)h+=band(t.k);
+  h+='<polyline points="'+p.map(a=>a.map(Math.round).join(",")).join(" ")+'" fill="none" stroke="#F2C230" stroke-width="'+(on?9:5)+'" opacity="'+(on?1:.65)+'" '+(isShort(t.k,stored)?'stroke-dasharray="30 22"':"")+"/>";
+  if(on||layer)POS.forEach(f=>{const c=cross(t.k,f);h+='<line x1="'+c.x0+'" y1="'+c.y0+'" x2="'+c.x1+'" y2="'+c.y1+'" stroke="#10151c" stroke-width="'+(on?26:18)+'" stroke-linecap="round"/><line x1="'+c.x0+'" y1="'+c.y0+'" x2="'+c.x1+'" y2="'+c.y1+'" stroke="#F2C230" stroke-width="'+(on?12:8)+'" stroke-linecap="round"/>';
+    if(on)h+='<text x="'+(c.x+20)+'" y="'+(c.y1+45)+'" fill="#F2C230" stroke="#10151c" stroke-width="8" paint-order="stroke" font-size="48" font-weight="700">'+wtext(c.w,stored)+"</text>"});
+  const b=cross(t.k,.92);h+='<g data-tube="'+t.k+'" style="cursor:pointer"><circle cx="'+b.x+'" cy="'+b.y+'" r="40" fill="'+(on?"#F2C230":"#10151c")+'" stroke="#F2C230" stroke-width="7" '+(t.own?"":'stroke-dasharray="20 14"')+'/><text x="'+b.x+'" y="'+(b.y+17)+'" font-size="46" font-weight="700" text-anchor="middle" fill="'+(on?"#10151c":"#F2C230")+'">'+(i+1)+"</text></g>"});
+ // every tube can be clicked, measured or not
+ h+=T.map((_,k)=>'<polyline data-hit="'+k+'" points="'+path(k).map(a=>a.map(Math.round).join(",")).join(" ")+'" fill="none" stroke="transparent" stroke-width="'+Math.round(T[k].w)+'"/>').join("");
+ const svg=$("#img");svg.innerHTML=h;list.forEach(t=>{const g=svg.querySelector('[data-tube="'+t.k+'"]');g&&svg.appendChild(g)});
+ const mean=k=>POS.reduce((s,f)=>s+cross(k,f).w,0)/4;
+ const count=stored.plan&&stored.plan!=="all"?n+" of "+stored.plan+" myotubes":n+" myotubes";
+ $("#count").textContent=count;$("#status").textContent="Image 1/12, "+count+", 0 images finished";
+ $("#banner").textContent=!shown?"Lines are hidden. Press Space to show them.":sel!==null?"Drag a line along the tube, or one of its ends to fix an edge. Del removes.":layer?"Layer: width measured at the lines, the band between them is interpolated.":"Click a myotube to measure it. Press I to see the found layer.";
+ $("#card").innerHTML=!n?'<div class="empty">'+(stored.plan?"No myotube of this length. Click the myotubes yourself.":"No width on this image yet: click a myotube.")+"</div>":
+  (stored.plan&&stored.plan!=="all"&&n<stored.plan?'<p class="say">The program looked for '+stored.plan+" and there are "+n+". Click missing ones.</p>":"")+
+  '<table class="w"><tbody>'+list.map((t,i)=>'<tr data-row="'+t.k+'" tabindex="0" class="'+(t.k===sel?"sel":"")+'"><td><span class="mark '+(t.own?"":"prop")+'"></span></td><td>Myotube '+(i+1)+(isShort(t.k,stored)?' <span class="chk">check</span>':"")+'</td><td class="num">'+wtext(mean(t.k),stored)+"</td></tr>").join("")+"</tbody></table>";
+ document.querySelector('[data-k="layer"]').classList.toggle("soft",layer);document.querySelector('[data-k="layer"]').setAttribute("aria-pressed",layer);
+ document.querySelector('[data-k="outlines"]').classList.toggle("soft",shown);
+}
+function preview(){
+ const um=eff(draft)[0];
+ $("#prev").innerHTML=background()+(um?'<line x1="'+Math.max(0,2250+BAR-100/um)+'" y1="1900" x2="'+(2250+BAR)+'" y2="1900" stroke="#F2C230" stroke-width="16"/>':"");
+ $("#prevnote").textContent=um?"White: the bar in the picture ("+Math.round(BAR)+" px). Yellow: 100 µm with this value ("+Math.round(100/um)+" px). Compare the two."):"No pixel size: nothing to compare.";
+ const from=eff(draft)[1];
+ $("#rows").innerHTML=[1,2,3].map(i=>"<tr><td>"+i+"</td><td>1</td><td>"+wtext([48,52,45][i-1],draft)+"</td><td>"+(from||"–")+"</td></tr>").join("");
+}
+const nextText=()=>"The app looks for all myotubes in every image and measures them. You delete wrong ones, click missing ones and finish each image. You get a table of all widths.";
+function render(){
+ for(const s of ["measure","new","main"])$("#s-"+s).hidden=s!==state;
+ [...$("#sc").children].forEach(b=>b.classList.toggle("on",b.dataset.s===state));
+ if(state==="measure"){$("#pxM").innerHTML=pxField("pxm");$("#planM").innerHTML=planOptions(draft.plan);$("#minBox").innerHTML=minField();preview()}
+ if(state==="new"){$("#newpx").innerHTML=$("#filepx").checked?'<p class="sub">The images say how large a pixel is (0.3845 µm/px), so nothing is asked.</p>':'<p>The images do not say how large a pixel is. Pixel size:</p>'+pxField("pxn");$("#next").textContent=nextText()}
+ if(state==="main")draw();
+}
+function toggle(k){if(k==="layer")layer=!layer;else shown=!shown;draw()}
+function removeSel(){if(sel===null)return;own.includes(sel)?own=own.filter(k=>k!==sel):removed.push(sel);sel=null;draw()}
+document.addEventListener("click",e=>{
+ const hit=e.target.closest("[data-tube],[data-hit],[data-row]");
+ if(hit){const d=hit.dataset,k=+(d.tube??d.hit??d.row);
+  if(!tubes(stored).some(t=>t.k===k)){own.push(k);removed=removed.filter(x=>x!==k)}sel=k;draw();return}
+ const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.m){document.documentElement.classList.toggle("dark",d.m==="dark");[...$("#th").children].forEach(x=>x.classList.toggle("on",x===b));return}
+ if(d.s){state=d.s;draft={...stored};raw=null;$("#saved").textContent=$("#newmsg").textContent="";render();return}
+ if(d.a==="save"){stored={...draft};raw=null;render();$("#saved").textContent="Saved. µm follow at once; new proposals need “Compute again”."}
+ else if(d.a==="cancel"){draft={...stored};raw=null;render();$("#saved").textContent="Cancelled: nothing changed."}
+ else if(d.a==="find"){stored={...draft,plan:"all"};state="main";render()}
+ else if(d.k==="layer")toggle("layer");else if(d.k==="outlines")toggle("shown");else if(d.k==="delete")removeSel();
+});
+document.addEventListener("input",e=>{const i=e.target;
+ if(i.dataset.px){raw=i.value;const v=parseFloat(raw.replace(",","."));draft.um=v>0?(unit==="pxum"?1/v:v):0;
+  $("#"+i.id+"-info").innerHTML=pxInfo();if(state==="measure"){$("#minBox").innerHTML=minField();preview()}else stored.um=draft.um}
+ else if(i.id==="minM"){draft.min=+i.value||0;preview()}
+});
+document.addEventListener("change",e=>{const i=e.target;
+ if(i.dataset.unit){unit=i.value;raw=null;render()}
+ else if(i.id==="planM"){draft.plan=i.value==="all"?"all":+i.value;$("#saved").textContent=""}
+ else if(i.id==="minM")$("#minBox").innerHTML=minField();
+ else if(i.id==="filepx"||i.id==="comppx")render();
+});
+document.addEventListener("keydown",e=>{
+ if(state!=="main"||/INPUT|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey)return;
+ const k=e.key.toLowerCase();
+ if(k==="i")toggle("layer");else if(k==="o"||k===" "){e.preventDefault();toggle("shown")}
+ else if(k==="delete"||k==="backspace")removeSel();else if(k==="escape"){sel=null;draw()}
+ else if(k==="enter"&&e.target.dataset.row){sel=+e.target.dataset.row;draw()}
+});
+render();
+</script>
+</body></html>

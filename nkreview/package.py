@@ -24,6 +24,7 @@ from . import objects as ob
 from . import signing as sg
 from .agreement import CONFLICT, disputed
 from .segment import cache_dir, set_cache_roots
+from .width import is_proposal
 
 SUFFIXES = ("_cellpose.npz", "_cellpose.json", "_contrast.jpg", "_pale.json", "_found_by.json")
 REVIEW = "_review.json"
@@ -64,10 +65,14 @@ def _outgoing_review(d: dict | None, blind: bool) -> dict | None:
     for o in (d.get("objects") or {}).values():
         if o.get("origin") == "drawn":
             o.setdefault("drawn_by", ob.OWNER)     # older files: the owner drew it, not the reviewer
+    if not d.get("reviewed"):                  # myotubes the program chose and nobody stands for
+        if "widths" in d:
+            d["widths"] = [m for m in d["widths"] if not is_proposal(m)]
+    d.pop("removed", None); d.pop("computed", None)
     if blind:
         for k in JUDGED:
             d[k] = {}
-        for k in PRIVATE:
+        for k in (*PRIVATE, "widths"):
             d.pop(k, None)
     return d
 
@@ -196,7 +201,8 @@ def _own(d: dict, key_id: str) -> dict:
     out = {"schema": 2, "image_id": d.get("image_id"), "study_version": d.get("study_version"),
            "objects": {k: copy.deepcopy(o) for k, o in (d.get("objects") or {}).items()
                        if o.get("origin") == "drawn" and o.get("drawn_by") == key_id},
-           "labels": {}, "image_labels": {}}
+           "labels": {}, "image_labels": {},
+           "widths": [copy.deepcopy(w) for w in d.get("widths") or [] if w.get("by") == key_id]}
     for g, entries in (d.get("labels") or {}).items():
         for sid, e in entries.items():
             j = ((e or {}).get("by") or {}).get(key_id)
@@ -251,6 +257,14 @@ def _merge(target: dict, incoming: dict, key: str, image: Path, npz: Path) -> di
     from .segment import polygon_mask
     for g in JUDGED:
         target.setdefault(g, {})
+    if "widths" in incoming:                # a package from before lines went back changes none
+        target["widths"] = [w for w in target.get("widths") or [] if w.get("by") != key] + [
+            {**{c: float(w[c]) for c in ("x0", "y0", "x1", "y1")}, "auto": bool(w.get("auto")), "by": key,
+             **({"myotube": int(w["myotube"])} if w.get("myotube") else {}),
+             **({"path": [[int(x), int(y)] for x, y in w["path"]]} if w.get("path") else {}),
+             **({"chosen": "program"} if w.get("chosen") == "program" else {}),
+             **({"fixed": True} if w.get("fixed") else {})}
+            for w in incoming["widths"]]
     for entries in target["labels"].values():
         for sid in list(entries):
             if key in (entries[sid].get("by") or {}):

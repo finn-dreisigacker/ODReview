@@ -3,11 +3,13 @@ and the three tools (select, draw a cell freehand, drag a background ROI)."""
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import (
-    QFrame, QGraphicsEllipseItem, QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene,
+    QFrame, QGraphicsEllipseItem, QGraphicsLineItem, QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene,
     QGraphicsSimpleTextItem, QGraphicsView,
 )
 
@@ -100,6 +102,7 @@ class ImageView(QGraphicsView):
     proposalClicked = Signal(int)             # review round 2: a pale candidate (index)
     widthDrawn = Signal(float, float, float, float)   # tool "Width": a line dragged across a myotube
     widthClicked = Signal(float, float)       # tool "Width": a plain click (find the edges / remove a line)
+    lineDragged = Signal(int, int, float, float, float, float)   # myotube studies: line, end (-1: whole), from, to
     moved = Signal()                          # zoomed or scrolled: the decision pill follows
 
     def __init__(self, parent=None):
@@ -136,9 +139,13 @@ class ImageView(QGraphicsView):
         self._mark_start: QPointF | None = None
         self._mark_temp = None
         self._width_items: list = []
+        self.layer = False                      # myotube studies: the found layer (I)
         self._widths: list = []
         self._width_start: QPointF | None = None
         self._width_temp = None
+        self._tubes, self._badge_hits = False, []       # myotube studies: hit-test and number badges
+        self._me, self._grab = None, None
+        self.line_drag = None                           # f(line, end, from, to) -> the line while it is dragged
         self.fields_visible = True
         self._tool = TOOL_SELECT
         self._drag_start: QPointF | None = None
@@ -381,7 +388,7 @@ class ImageView(QGraphicsView):
         from ..width import label
         for it in self._width_items:
             self.scene().removeItem(it)
-        self._width_items, self._widths = [], list(widths)
+        self._width_items, self._widths, self._tubes, self._badge_hits = [], list(widths), False, []
         rim = QPen(QColor(self.colors["halo"]), 4.5); rim.setCosmetic(True)
         line = QPen(QColor("#F2C230"), 2.0); line.setCosmetic(True)
         f = QFont(); f.setPointSize(11); f.setBold(True)
@@ -397,10 +404,127 @@ class ImageView(QGraphicsView):
                 it.setZValue(7); it.setVisible(self.contours_visible)
             self._width_items += items
 
-    def width_at(self, x: float, y: float) -> int:
-        """Index of the width line within 6 screen px of x, y, else -1."""
+    def set_tubes(self, widths: list, um_per_px: float = 0.0, sel=None, me=None, proposed=frozenset(),
+                  min_um: float = 0.0) -> None:
+        """Myotube studies: a thin path and a number per myotube, single widths on the selected one only.
+        sel = (myotube, line or -1); lines whose "by" is not `me` are only shown; own myotubes in
+        `proposed` get a dashed badge. With `layer` on, a band lies from the first to the last line."""
+        from ..width import band, is_short, label, nearest, path_length
+        for it in self._width_items:
+            self.scene().removeItem(it)
+        self._width_items, self._widths, self._tubes, self._badge_hits = [], list(widths), True, []
+        self._me = me
+        yellow, halo = QColor("#F2C230"), QColor(self.colors["halo"])
+        f = QFont(); f.setPointSize(11); f.setBold(True)
+        groups: dict = {}
+        for i, m in enumerate(widths):
+            groups.setdefault((m.get("by"), m.get("myotube") or 0), []).append(i)
+        numbered = any(n for by, n in groups if by == me)
+
+        def add(item, z, own):
+            item.setZValue(z); item.setOpacity(item.opacity() if own else 0.5); item.setVisible(self.contours_visible)
+            if item.scene() is None:
+                self.scene().addItem(item)
+            self._width_items.append(item)
+
+        def text(value, pos, own, left=False):
+            t = QGraphicsSimpleTextItem(value); t.setFont(f); t.setBrush(QBrush(yellow)); t.setPen(QPen(halo, 0.6))
+            t.setFlag(QGraphicsSimpleTextItem.ItemIgnoresTransformations); t.setPos(pos)
+            if left or pos.x() + t.boundingRect().width() * self._view[2] > self._size()[0]:   # cut off at the edge
+                t.setTransform(QTransform.fromTranslate(-t.boundingRect().width() - 4, 0))
+            add(t, 7.3, own)
+
+        for (by, n), idx in groups.items():
+            own = by == me
+            on = own and sel is not None and sel[0] == n
+            path = next((widths[i]["path"] for i in idx if widths[i].get("path")), None)
+            short = bool(path) and is_short(path, self._size()[0], min_um, um_per_px)
+            outline = band(path, [widths[i] for i in idx]) if self.layer and n and path else []
+            if outline:
+                p = QPainterPath(QPointF(*outline[0]))
+                for pt in outline[1:]:
+                    p.lineTo(QPointF(*pt))
+                p.closeSubpath()
+                edge = QPen(QColor(yellow.red(), yellow.green(), yellow.blue(), 180), 1.0); edge.setCosmetic(True)
+                item = QGraphicsPathItem(p); item.setPen(edge); item.setData(0, "band")
+                item.setBrush(QBrush(QColor(yellow.red(), yellow.green(), yellow.blue(), 80)))
+                add(item, 6.7, own)
+            if n and path:
+                p = QPainterPath(QPointF(*path[0]))
+                for pt in path[1:]:
+                    p.lineTo(QPointF(*pt))
+                pen = QPen(yellow, 2.5 if on else 1.3, Qt.DashLine if short else Qt.SolidLine); pen.setCosmetic(True)
+                item = QGraphicsPathItem(p); item.setPen(pen); item.setOpacity(1.0 if on else 0.65)
+                add(item, 6.8, own)
+            for k, i in enumerate(idx):
+                m, chosen = widths[i], on and sel[1] == i
+                a, b = QPointF(m["x0"], m["y0"]), QPointF(m["x1"], m["y1"])
+                for colour, width in ((QColor(self.colors["open"]) if chosen else halo, 9.0 if chosen else 4.5),
+                                      (yellow, 4.0 if chosen else 2.0)):
+                    pen = QPen(colour, width, Qt.SolidLine, Qt.RoundCap); pen.setCosmetic(True)
+                    item = QGraphicsLineItem(a.x(), a.y(), b.x(), b.y()); item.setPen(pen)
+                    add(item, 7.1 if chosen else 7.0, own)
+                if own and (on or not numbered):         # no room on a short tube: above and below in turn
+                    left = short and k % 2
+                    at = QPointF(min(a.x(), b.x()) if left else max(a.x(), b.x()), max(a.y(), b.y()))
+                    text(label(m, um_per_px), at, own, left)
+            if n and own:
+                if path:
+                    s = min(100.0, path_length(path) * 0.08)
+                    step, shift = s, QPointF(0, 0)
+                    for (ax, ay), (bx, by_) in zip(path, path[1:]):
+                        d = math.hypot(bx - ax, by_ - ay)
+                        if step <= d:
+                            break
+                        step -= d
+                    u = min(step / max(d, 1e-9), 1.0)
+                    pos = QPointF(ax + u * (bx - ax), ay + u * (by_ - ay))
+                else:
+                    m = widths[idx[0]]
+                    pos, shift = QPointF((m["x0"] + m["x1"]) / 2, (m["y0"] + m["y1"]) / 2), QPointF(-24, 0)
+                badge = QGraphicsEllipseItem(-10, -10, 20, 20)
+                badge.setTransform(QTransform.fromTranslate(shift.x(), shift.y()))
+                badge.setBrush(QBrush(yellow if on else halo))
+                badge.setPen(QPen(yellow, 2, Qt.DashLine if n in proposed else Qt.SolidLine))
+                badge.setFlag(QGraphicsSimpleTextItem.ItemIgnoresTransformations); badge.setPos(pos)
+                num = QGraphicsSimpleTextItem(str(n), badge); num.setFont(f); num.setBrush(QBrush(halo if on else yellow))
+                box = num.boundingRect(); num.setPos(-box.width() / 2, -box.height() / 2)
+                add(badge, 7.4, own)
+                self._badge_hits.append((n, pos, shift))
+
+    def tube_hit(self, x: float, y: float):
+        """What of my own lines is at x, y: ("end", line, 0|1), ("line", line), ("tube", number), else None."""
+        from ..width import length_px, nearest
+        if not self._tubes or not self.contours_visible:
+            return None
+        px = self._view[2]                              # image px per screen px
+        own = [(i, m) for i, m in enumerate(self._widths) if m.get("by") == self._me]
+        for i, m in own:
+            for end in (0, 1):
+                if math.hypot(x - m[f"x{end}"], y - m[f"y{end}"]) <= 7 * px:
+                    return "end", i, end
+        k = self.width_at(x, y, {i for i, _ in own})
+        if k >= 0:
+            return "line", k
+        click = self.mapFromScene(QPointF(x, y))
+        for n, pos, shift in self._badge_hits:
+            d = self.mapFromScene(pos) + shift.toPoint() - click
+            if d.x() * d.x() + d.y() * d.y() <= 11 * 11:
+                return "tube", n
+        for i, m in own:
+            n = m.get("myotube")
+            if n and m.get("path"):
+                half = np.mean([length_px(o) for _, o in own if o.get("myotube") == n]) / 2
+                if nearest(m["path"], x, y)[0] <= half + 2 * px:
+                    return "tube", n
+        return None
+
+    def width_at(self, x: float, y: float, among=None) -> int:
+        """Index of the width line (of those in `among`) within 6 screen px of x, y, else -1."""
         slack = 6 * self._view[2]
         for k, m in enumerate(self._widths):
+            if among is not None and k not in among:
+                continue
             ax, ay, bx, by = m["x0"], m["y0"], m["x1"], m["y1"]
             L2 = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
             u = min(max(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2, 0.0), 1.0)
@@ -505,6 +629,9 @@ class ImageView(QGraphicsView):
             return
         if e.button() == Qt.LeftButton and self._tool == TOOL_WIDTH:
             self._width_start = pos
+            self._grab, self._press_pos = self.tube_hit(pos.x(), pos.y()), e.position()
+            if self._grab:                          # on something measured: a click selects, a drag moves
+                return
             pen = QPen(QColor("#F2C230"), 2); pen.setCosmetic(True)
             self._width_temp = self.scene().addLine(pos.x(), pos.y(), pos.x(), pos.y(), pen)
             self._width_temp.setZValue(7)
@@ -517,6 +644,10 @@ class ImageView(QGraphicsView):
             return
         self._press_pos = e.position()
         super().mousePressEvent(e)
+
+    def _grabbed(self) -> tuple[int, int]:
+        """(line, end) of what is dragged; end -1 = the whole line."""
+        return self._grab[1], self._grab[2] if self._grab[0] == "end" else -1
 
     def field_at(self, x: float, y: float) -> int:
         """Index of the I₀ field under the point (a few px slack), -1 if none."""
@@ -562,6 +693,15 @@ class ImageView(QGraphicsView):
         if self._temp_rect is not None:
             self._temp_rect.setRect(QRectF(self._drag_start, pos).normalized())
             return
+        if self._grab is not None:
+            if self._grab[0] != "tube" and self.line_drag and (e.position() - self._press_pos).manhattanLength() >= 4:
+                m = self.line_drag(*self._grabbed(), self._width_start, pos)
+                if self._width_temp is None:
+                    pen = QPen(QColor(self.colors["open"]), 2); pen.setCosmetic(True)
+                    self._width_temp = self.scene().addLine(0, 0, 0, 0, pen)
+                    self._width_temp.setZValue(7.5)
+                self._width_temp.setLine(m["x0"], m["y0"], m["x1"], m["y1"])
+            return
         if self._width_temp is not None:
             a = self._width_start
             self._width_temp.setLine(a.x(), a.y(), pos.x(), pos.y())
@@ -588,6 +728,16 @@ class ImageView(QGraphicsView):
             else:                                   # a click without moving: an ordinary select
                 self._offset_field(k, 0, 0)
                 self.cellClicked.emit(self.cell_at(pos.x(), pos.y()))
+            return
+        if self._grab is not None and self._width_start is not None:
+            a, b = self._width_start, self.mapToScene(e.position().toPoint())
+            if self._width_temp is not None:
+                self.scene().removeItem(self._width_temp)
+            if (e.position() - self._press_pos).manhattanLength() < 4:
+                self.widthClicked.emit(a.x(), a.y())
+            elif self._grab[0] != "tube":
+                self.lineDragged.emit(*self._grabbed(), a.x(), a.y(), b.x(), b.y())
+            self._grab, self._width_temp, self._width_start, self._press_pos = None, None, None, None
             return
         if self._width_temp is not None:
             a, b = self._width_start, self.mapToScene(e.position().toPoint())
@@ -646,6 +796,6 @@ def _mirrored(fn):
 
 
 ImageView.twin = None
-for _n in ("set_cells", "restyle", "set_proposals", "set_marks", "set_fields", "set_contours_visible",
+for _n in ("set_cells", "set_tubes", "restyle", "set_proposals", "set_marks", "set_fields", "set_contours_visible",
            "set_fields_visible", "set_fill"):
     setattr(ImageView, _n, _mirrored(getattr(ImageView, _n)))

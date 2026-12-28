@@ -60,7 +60,7 @@ def arrow_images(P: dict) -> dict[str, str]:
     trick renders as bars). Needs a QGuiApplication; returns {} without one."""
     from pathlib import Path
     from PySide6.QtCore import QPointF, Qt
-    from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPolygonF
+    from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QPolygonF
     if QGuiApplication.instance() is None:
         return {}
     from ..paths import app_support_dir
@@ -77,6 +77,14 @@ def arrow_images(P: dict) -> dict[str, str]:
         path = out_dir / f"arrow-{name}-{col.lstrip('#')}@2x.png"
         img.save(str(path))
         paths[name] = Path(path).as_posix()
+    on = tokens(P)["fg_on_accent"]                     # the tick of a checkbox on the accent colour
+    img = QImage(28, 28, QImage.Format_ARGB32); img.fill(Qt.transparent)
+    p = QPainter(img); p.setRenderHint(QPainter.Antialiasing); p.scale(2, 2)
+    p.setPen(QPen(QColor(on), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawPolyline(QPolygonF([QPointF(3, 7.5), QPointF(6, 10.5), QPointF(11, 4)])); p.end()
+    path = out_dir / f"check-{on.lstrip('#')}@2x.png"
+    img.save(str(path))
+    paths["check"] = path.as_posix()
     return paths
 
 
@@ -85,6 +93,7 @@ def build_qss(P: dict) -> str:
     A = arrow_images(P)
     up = f'image: url("{A["up"]}"); width: 10px; height: 10px;' if A else "image: none;"
     down = f'image: url("{A["down"]}"); width: 10px; height: 10px;' if A else "image: none;"
+    check = f'image: url("{A["check"]}");' if A else ""
     return f"""
 QMainWindow, QDialog {{ background: {T['bg']}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: {T['bg']}; }}
@@ -93,7 +102,6 @@ QToolTip {{ background: {T['tooltip_bg']}; color: {T['tooltip_fg']}; border: non
 
 #toolbar, #toolbarRow2 {{ background: {T['toolbar_bg']}; border-bottom: 1px solid {T['border']}; }}
 #toolbarRow2 {{ background: {T['sidebar_bg']}; }}
-QLabel#draftNote {{ color: {T['accent_warn']}; font-weight: 600; }}
 QLabel#caption {{ color: {T['fg_muted']}; font-size: 10px; }}
 QLabel#banner {{ color: {T['accent_warn']}; font-style: italic; }}
 QLabel#staleBar {{ background: {T['accent_soft']}; color: {T['fg']}; border-radius: 8px; padding: 7px 12px; margin-bottom: 6px; }}
@@ -190,6 +198,14 @@ QFrame#roundsBox {{ border: 1px solid {T['border']}; border-radius: 10px; backgr
 QLabel#roundCount {{ font-size: 15px; font-weight: 600; color: {T['fg']}; }}
 QLabel#previewImage {{ background: {T['panel_bg']}; border-radius: 10px; color: {T['fg_muted']}; }}
 QLabel#emptyState {{ background: {T['panel_bg']}; border-radius: 10px; color: {T['fg_secondary']}; padding: 24px; }}
+QPushButton#widthRow {{ border: none; border-radius: 6px; background: transparent; text-align: left; padding: 3px 6px; min-height: 22px; }}
+QPushButton#widthRow[sel="true"] {{ background: {T['accent_soft']}; font-weight: 600; }}
+QPushButton#widthRow:hover {{ background: {T['hover']}; }}
+QLabel#widthValue {{ font-weight: 600; min-width: 34px; qproperty-alignment: 'AlignRight | AlignVCenter'; }}
+QLabel#widthHow {{ color: {T['fg_secondary']}; min-width: 28px; }}
+QLabel#widthCheck {{ color: {T['accent_warn']}; font-size: 11px; font-weight: 600; }}
+QLabel#widthStat {{ background: {T['hover']}; border: 1px solid {T['border']}; border-radius: 8px; padding: 6px 8px; }}
+QFrame#widthWarn {{ border: 1px solid {T['accent_warn']}; border-radius: 8px; }}
 QLabel#statTile {{ background: {T['panel_bg']}; border: 1px solid {T['border']}; border-radius: 9px; padding: 8px 10px; color: {T['fg_secondary']}; }}
 QPushButton[class~="navLink"] {{ border: none; background: transparent; color: {T['fg_secondary']}; padding: 3px 9px; border-radius: 6px; min-height: 0; }}
 QPushButton[class~="navLink"]:hover {{ background: {T['accent_soft']}; color: {T['accent_primary']}; }}
@@ -261,6 +277,12 @@ QMenu::item:selected {{ background: {T['accent_primary']}; color: {T['fg_on_acce
 QMenu::item:disabled {{ color: {T['fg_muted']}; }}
 QMessageBox, QInputDialog, QProgressDialog {{ background: {T['bg']}; }}
 QCheckBox, QRadioButton {{ color: {T['fg']}; spacing: 8px; }}
+QFrame#stationCard QCheckBox::indicator {{ width: 14px; height: 14px; border-radius: 4px;
+    border: 1px solid {T['fg_muted']}; background: {T['panel_bg']}; }}
+QFrame#stationCard QCheckBox::indicator:checked {{ border-color: {T['accent_primary']};
+    background: {T['accent_primary']}; {check} }}
+QFrame#stationCard QCheckBox::indicator:focus {{ border-color: {T['accent_primary']}; }}
+QFrame#stationCard QCheckBox::indicator:disabled {{ border-color: {T['border']}; }}
 QRadioButton::indicator {{ width: 14px; height: 14px; border-radius: 8px;
     border: 1px solid {T['fg_muted']}; background: {T['panel_bg']}; }}
 QRadioButton::indicator:checked {{ border: 5px solid {T['accent_primary']}; width: 6px; height: 6px;

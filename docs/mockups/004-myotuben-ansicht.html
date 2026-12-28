@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview: Myotuben-Ansicht (Mockup)</title>
+<style>
+/* Farben 1:1 aus nkreview/theme.py */
+:root{--bg:#FAFBFC;--side:#F2F4F7;--panel:#FFFFFF;--tool:#FFFFFF;--stat:#F2F4F7;--canvas:#FFFFFF;--alt:#E8ECF2;--fg:#1A2233;--fg2:#5A6577;--muted:#616B7C;--line:#E3E7EE;--acc:#2161D9;--onacc:#FFFFFF;--warn:#975E0C;--ok:#1B7A4D}
+.dark{--bg:#1B2330;--side:#232C3B;--panel:#1F2837;--tool:#2A3445;--stat:#181F2B;--canvas:#11161F;--alt:#2A3447;--fg:#E8ECF2;--fg2:#98A2B3;--muted:#969DAA;--line:#364152;--acc:#5B9CFF;--onacc:#1B2330;--warn:#F5A742;--ok:#4CC596}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg);padding-bottom:30px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px}.top h1{font-size:15px;margin:0 auto 0 0}
+.seg{display:inline-flex;background:var(--alt);border-radius:8px;padding:2px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
+.seg button{color:var(--fg2);padding:4px 12px;border-radius:6px}.seg button.on{background:var(--panel);color:var(--fg);font-weight:600}
+.scroll{overflow-x:auto;padding:0 20px}
+.win{min-width:1040px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--tool);border-bottom:1px solid var(--line)}
+.bar .sp{margin-right:auto}.nav{display:flex;gap:6px;align-items:center;padding:5px 9px;border-radius:8px}
+.prim{background:var(--acc);color:var(--onacc);font-weight:600;padding:6px 12px;border-radius:8px}
+.body{display:grid;grid-template-columns:200px minmax(0,1fr) 340px;height:660px}
+.list{background:var(--side);border-right:1px solid var(--line);padding:8px;overflow:auto}
+.pt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+.grp{font-weight:600;margin:8px 0 2px}.it{display:flex;gap:6px;align-items:center;padding:3px 8px;border-radius:6px;color:var(--fg)}.it.on{background:var(--alt);font-weight:600}.it svg{color:var(--muted)}.it.done svg{color:var(--ok)}.it.st svg{color:var(--acc)}
+.mid{display:flex;flex-direction:column;min-width:0}
+.head{display:flex;align-items:center;gap:8px;padding:6px 10px}.head b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.combo{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:3px 8px}
+.banner{margin:0 10px 6px;color:var(--fg2)}
+.stage{display:flex;flex:1;min-height:0}
+.rail{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;background:var(--side);border-right:1px solid var(--line)}
+.rb{display:flex;flex-direction:column;align-items:center;gap:1px;width:60px;padding:4px 0;border-radius:10px;color:var(--fg2);font-size:11px}
+.rb.on{background:var(--acc);color:var(--onacc);font-weight:600}.rb.soft{background:color-mix(in srgb,var(--acc) 10%,var(--panel));color:var(--acc)}
+.rb:disabled{opacity:.45;cursor:default}.sep{height:1px;width:48px;background:var(--line);margin:3px 0}.grow{flex:1}
+.canvas{flex:1;background:var(--canvas);display:flex;align-items:center;justify-content:center;min-width:0;padding:6px}
+.canvas svg{width:100%;height:100%;touch-action:none;user-select:none}
+.right{border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.ph{padding:8px 12px;border-bottom:1px solid var(--line)}.ph .r{display:flex;align-items:center;gap:8px}.ph b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card{margin:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11px;color:var(--muted);font-weight:600}
+.w tbody tr{cursor:pointer}.w tbody tr.sel{background:color-mix(in srgb,var(--acc) 14%,var(--panel))}.num{text-align:right;font-variant-numeric:tabular-nums}
+.del{color:var(--muted);padding:0 4px;border-radius:5px}.del:hover{background:var(--alt);color:var(--fg)}
+.stats{display:flex;gap:8px;margin-top:10px}.stats div{flex:1;background:var(--alt);border-radius:8px;padding:6px 8px}.stats small{display:block;color:var(--fg2)}.stats b{font-size:15px;font-variant-numeric:tabular-nums}
+.empty{color:var(--fg2);text-align:center;padding:22px 6px}
+.warnbox{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px}.warnbox button{color:var(--acc);font-weight:600;padding:4px 0 0}
+.status{display:flex;justify-content:space-between;gap:10px;padding:4px 12px;background:var(--stat);border-top:1px solid var(--line);color:var(--fg2)}
+.new{display:inline-block;font-size:10px;font-weight:700;color:var(--onacc);background:var(--acc);border-radius:4px;padding:0 4px;vertical-align:middle}
+.cap{color:var(--fg2);margin:8px 20px 18px;max-width:900px}
+section{margin:0 20px;max-width:900px}h2{font-size:14px;margin:22px 0 8px}
+.no{color:var(--muted);font-weight:600}.yes{font-weight:600}
+code{background:var(--alt);border-radius:4px;padding:0 3px}li{margin:3px 0}
+[hidden]{display:none!important}
+.right{overflow:auto}
+#sc{flex-wrap:wrap}.seg button{white-space:nowrap}
+.prog{font-weight:600;font-size:14px;margin:0 0 6px}
+.mh{display:flex;width:100%;gap:8px;align-items:center;padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.mh span:first-of-type{margin-right:auto}.mh b{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.mh{cursor:pointer}.mh.act{background:var(--alt);font-weight:600;border-left:3px solid var(--acc)}.chk{color:var(--warn);font-size:11px;font-weight:600}
+.groups{margin-top:8px}.groups table{margin-bottom:2px}.groups td:first-child{width:28px;color:var(--muted)}
+.station select,.station input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.note{color:var(--fg2);font-size:12px;margin:6px 0 0}
+.station{display:grid;grid-template-columns:250px minmax(0,1fr);border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.station>div{padding:12px}.station>div:first-child{background:var(--side);border-right:1px solid var(--line)}
+.station label{display:block;margin:6px 0}.station label select,.station label input{display:block;margin-top:2px;width:140px}
+.xs{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}.xs table{font-size:12px;white-space:nowrap}
+@media(max-width:700px){.station{grid-template-columns:1fr}}
+</style></head><body>
+<div class="top"><h1>Myotuben-Studie: Hauptfenster (Mockup, keine App)</h1>
+<div class="seg" id="sc"><button class="on" data-s="mid">Mitten drin</button><button data-s="full">5 Myotuben fertig</button><button data-s="empty">Noch keine Linie</button><button data-s="old">Alte Linien</button><button data-s="px">Ohne Pixelgröße</button></div>
+<div class="seg" id="th"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></div></div>
+
+<div class="scroll"><div class="win">
+<div class="bar"><button class="nav">Choose study</button><button class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg> Search ⌘K</button><span class="sp"></span><button class="prim"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.4"/></svg>Finish image</button><button class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.2 2.5h-.4a1.9 1.9 0 0 0-1.9 1.9v.2a1.9 1.9 0 0 1-1 1.6l-.4.2a1.9 1.9 0 0 1-1.9 0l-.1-.1a1.9 1.9 0 0 0-2.6.7l-.2.4a1.9 1.9 0 0 0 .7 2.6l.1.1a1.9 1.9 0 0 1 1 1.6v.5a1.9 1.9 0 0 1-1 1.6l-.1.1a1.9 1.9 0 0 0-.7 2.6l.2.4a1.9 1.9 0 0 0 2.6.7l.1-.1a1.9 1.9 0 0 1 1.9 0l.4.2a1.9 1.9 0 0 1 1 1.6v.2a1.9 1.9 0 0 0 1.9 1.9h.4a1.9 1.9 0 0 0 1.9-1.9v-.2a1.9 1.9 0 0 1 1-1.6l.4-.2a1.9 1.9 0 0 1 1.9 0l.1.1a1.9 1.9 0 0 0 2.6-.7l.2-.4a1.9 1.9 0 0 0-.7-2.6l-.1-.1a1.9 1.9 0 0 1-1-1.6v-.5a1.9 1.9 0 0 1 1-1.6l.1-.1a1.9 1.9 0 0 0 .7-2.6l-.2-.4a1.9 1.9 0 0 0-2.6-.7l-.1.1a1.9 1.9 0 0 1-1.9 0l-.4-.2a1.9 1.9 0 0 1-1-1.6v-.2a1.9 1.9 0 0 0-1.9-1.9z"/><circle cx="12" cy="12" r="3"/></svg> Settings</button></div>
+<div class="body">
+<div class="list"><p class="pt">Images</p><div class="grp">P2 ME02</div>
+<div class="it done"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8"/></svg> 20x_001</div><div class="it done"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8"/></svg> 20x_002</div><div class="it on st"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 6a6 6 0 0 1 0 12z" fill="currentColor"/></svg> 20x_003</div><div class="it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> 20x_004</div>
+<div class="grp">P2 ME03</div><div class="it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> 20x_001</div><div class="it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> 20x_002</div><div class="it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> 20x_003</div><div class="it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/></svg> 20x_004</div>
+<p class="banner" style="margin:14px 0 0;font-size:11px"><span class="new">NEU</span> Symbol „begonnen“, sobald ein Bild eine Linie hat.</p></div>
+<div class="mid"><div class="head"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg><b>P2_ME02_20x_003.tif (example)</b><span class="combo">Original <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10l4 4 4-4"/></svg></span></div>
+<div class="banner" id="banner"></div>
+<div class="stage"><div class="rail"><button class="rb " data-k="select" title="Select (1)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l12 7-5.5 1.5L10 18z"/></svg><span>Select</span></button><button class="rb " data-k="note" title="Note (3)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v10l-4 4H5z"/><path d="M15 19v-4h4"/><path d="M8 9h8M8 12h5"/></svg><span>Note</span></button><button class="rb on" data-k="width" title="Width (4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/><path d="M4 4v16M20 4v16" stroke-dasharray="2 2"/></svg><span>Width</span></button><button class="rb " data-k="delete" title="Delete (Del)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Delete</span></button><i class="sep"></i><button class="rb " data-k="contrast" title="Contrast (K)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>Contrast</span></button><button class="rb tog" data-k="outlines" title="Outlines (O)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c4.5 0 7.5 3 7.5 7s-3.5 8-8 8-7-3-7-7.5 3-7.5 7.5-7.5z"/></svg><span>Outlines</span></button><button class="rb " data-k="split" title="Split (V)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></svg><span>Split</span></button><button class="rb " data-k="fit" title="Fit (F)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button><span class="grow"></span><button class="rb " data-k="undo" title="Undo (⌘Z)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button></div><div class="canvas"><svg id="img" viewBox="0 0 1000 750" preserveAspectRatio="xMidYMid meet"><clipPath id="c"><rect width="1000" height="750"/></clipPath><filter id="blur" x="-5%" y="-50%" width="110%" height="200%"><feGaussianBlur stdDeviation="9"/></filter><g clip-path="url(#c)"><g id="bg"></g><g id="lines"></g></g></svg></div></div></div>
+<div class="right"><div class="ph"><div class="r"><b>P2_ME02_20x_003.tif</b><span id="count"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></svg></div></div>
+<div class="card"><h3>Widths <span class="new">NEU</span></h3><div id="card"></div></div></div>
+</div>
+<div class="status"><span id="status"></span><span>Zoom 100 %</span></div>
+</div></div>
+<p class="cap">Alle Zahlen sind Beispielwerte, das Bild ist gezeichnet (kein echtes Bild), die Seite rechnet alles selbst. Ausprobieren: ein Klick in einen Schlauch misst ihn ganz. Linie ziehen = entlang des Schlauchs verschieben, Linienende ziehen = Rand korrigieren, Del = Gewähltes löschen, ⌘Z zurück. Kurzer Schlauch: links unten. Nichts gefunden: der unscharfe Schlauch oben, dort die Linien quer ziehen.</p>
+
+<section>
+<h2>Station Measure der Myotuben-Studie <span class="new">NEU</span></h2>
+<div class="station"><div>
+<p class="pt">Targets</p>
+<label>Myotubes per image<select id="tm"></select></label>
+<label>Positions per myotube<select id="tp"></select></label>
+<p class="note">Positions are set by one click. More or fewer myotubes are allowed.</p>
+<p class="pt" style="margin-top:14px">Pixel size</p>
+<label>Study value<input value="0.384 µm/px" readonly></label>
+</div><div><p class="pt">Preview</p><div id="stprev"></div></div></div>
+<p class="cap" style="margin-left:0">„Myotubes per image“ darf „not set“ sein, „Positions per myotube“ nicht (Vorgabe 4): ohne Zahl wüsste ein Klick nicht, wie viele Linien er setzen soll. Positions wirkt auf die nächsten Klicks, Gemessenes bleibt.</p>
+
+<h2>Export <span class="new">NEU</span></h2>
+<p><code>widths.csv</code> (eine Zeile je Linie) bekommt <code>myotube</code> (leer = nicht zugeordnet) und <code>check</code> (True = kurzer Pfad). Die Pfadlänge wird nicht exportiert. Die vorhandenen Spalten bleiben.</p>
+<div class="xs" id="x1"></div>
+<p><code>widths_images.csv</code> (neu, eine Zeile je Bild und Person): <code>width_um</code> ist der Mittelwert der Myotuben-Mittelwerte, <code>width_um_sd</code> deren Stichproben-SD, <code>n_check</code> die Zahl der Schläuche mit „check“. „check“-Schläuche zählen mit. <code>mean_over</code> sagt, worüber gemittelt wurde; <code>reviewed</code> und <code>counted</code> erlauben das Filtern.</p>
+<div class="xs" id="x2"></div>
+
+<h2>Werkzeugleiste: bleibt oder verschwindet</h2>
+<table><thead><tr><th>Knopf</th><th>Ergebnis</th><th>Warum</th></tr></thead><tbody><tr><td>Approve (C), Reject (X), Unsure (U)</td><td><span class='no'>weg</span></td><td>Entscheiden über Kerne/Zellen. Bei Myotuben gibt es keine, die Knöpfe tun nichts.</td></tr><tr><td>Trim (T)</td><td><span class='no'>weg</span></td><td>Setzt einen Knick am Kern voraus. Meldet hier nur „No knee at this nucleus“.</td></tr><tr><td>Select (1)</td><td><span class='yes'>bleibt</span></td><td>Linke Maustaste verschiebt das Bild. Mit Width setzt Ziehen auf freier Fläche eine Linie.</td></tr><tr><td>Draw (2)</td><td><span class='no'>weg</span></td><td>Zeichnet eine Zellkontur. Eine Breite entsteht daraus nicht.</td></tr><tr><td>Note (3)</td><td><span class='yes'>bleibt</span></td><td>Kommentarkreis im Bild, auch für Reviewer.</td></tr><tr><td>Width (4)</td><td><span class='yes'>bleibt</span></td><td>Das Messwerkzeug, beim Öffnen jedes Bildes aktiv: messen, wählen, verschieben.</td></tr><tr><td>Delete (Del)</td><td><span class='yes'>bleibt, <b class='new'>NEU</b></span></td><td>Heute ohne Wirkung. Neu: löscht die gewählte Linie oder Myotube.</td></tr><tr><td>Contrast (K)</td><td><span class='yes'>bleibt</span></td><td>Verstärkte Ansicht, hilft bei schwachen Rändern. Braucht keine Segmentierung.</td></tr><tr><td>Outlines (O)</td><td><span class='yes'>bleibt</span></td><td>Blendet Pfade, Linien und Nummern (und Kommentarkreise) aus und ein. Auch Leertaste.</td></tr><tr><td>I₀ fields (I)</td><td><span class='no'>weg</span></td><td>I₀ gehört zur OD-Messung, nicht zur Länge.</td></tr><tr><td>Split (V)</td><td><span class='yes'>bleibt</span></td><td>Original und verstärkte Ansicht nebeneinander. Die rechte Hälfte zeigt heute keine Linien.</td></tr><tr><td>Fit (F), Undo (⌘Z)</td><td><span class='yes'>bleibt</span></td><td>Unverändert.</td></tr></tbody></table>
+<p>Nur ausblenden: gleiche Leiste, Symbole, Farben und Reihenfolge; die übrigen Knöpfe rücken nach oben. NK, Treg und Ki67 bleiben unverändert. Zoomen (Mausrad, Pinch) und Verschieben mit zwei Fingern oder Mitteltaste gehen mit jedem Werkzeug.</p>
+
+<h2>Entscheidungen</h2>
+<ul>
+<li><b>Ein Klick je Myotube:</b> Pfad in beide Richtungen verfolgen, N Positionen gleichmäßig darauf (bei 4: 20, 40, 60, 80 %), jede quer zum Pfad. Der nächste Klick auf einen anderen Schlauch ist die nächste Myotube. „Next myotube“, M, die „aktive“ Gruppe zum Hinzufügen und „Move to“ entfallen; es gibt nur noch eine Auswahl.</li>
+<li><b>Eine Regel:</b> Klick wählt, Ziehen verschiebt, Del löscht. Ein Klick löscht nichts mehr. Klick auf eine Linie wählt die Linie, auf Pfad, Nummer oder Gruppenkopf die ganze Myotube. Ein schon gemessener Schlauch wird nicht doppelt gemessen.</li>
+<li><b>Korrigieren:</b> Linie ziehen (gleitet am Pfad, bleibt quer), Ende ziehen (nur der Rand, Richtung bleibt). Beides zählt als „hand“. Kein Modus, keine Griffe.</li>
+<li><b>Von Hand:</b> eine quer gezogene Linie gehört zu der Myotube, deren Pfad sie kreuzt, sonst zur gewählten, sonst beginnt sie eine neue. Ein erfolgloser Klick hebt die Auswahl auf: die Linien danach bilden also von selbst eine neue Myotube. Esc hebt sie auch auf.</li>
+<li><b>„check“:</b> Pfad kürzer als 20 % der Bildbreite (hier etwa 200 µm), weil die Breiten dort beim Klick daneben oft um mehr als 10 % schwanken (Prototyp). Gestrichelter Pfad und ein Wort in der Liste, keine Sperre.</li>
+<li><b>Lesbarkeit:</b> dünner Pfad, je Schlauch nur die Nummer, Einzelwerte nur an der gewählten Myotube.</li>
+<li><b>Mittelwert:</b> über die Myotuben-Mittelwerte. Eine Myotube mit gelöschten Positionen zählt mit dem Rest.</li>
+<li><b>Alte Linien ohne Nummer:</b> bleiben „Not assigned“. Nur solche im Bild: Mittelwert über die Linien, so benannt. Sobald es Myotuben gibt, zählen sie nicht mit, und die Karte sagt es. Zuordnen lässt es sich nicht mehr; den Schlauch neu anklicken und die alte Linie löschen.</li>
+<li><b>Kein Wert für das ganze Tier:</b> wie bisher, die Auswertung kommt aus dem Export.</li>
+<li><b>Grenze laut Prototyp (10 Bilder, außerhalb der App):</b> 32 von 35 Klicks auf Schläuche funktionierten, 3 fanden nichts oder nur ein sehr kurzes Stück. Deshalb bleibt das Ziehen von Hand.</li>
+</ul>
+
+<h2>Für den späteren Bau (kleinster Weg)</h2>
+<ul>
+<li><code>nkreview/width.py</code>: <code>trace(img, x, y)</code> neben <code>edges</code> gibt den Pfad (oder nichts); <code>edges</code> bekommt die Richtung als optionales Argument, damit quer zum Pfad gemessen wird. Dazu eine Funktion „N Linien auf einem Pfad“ und eine für Mittelwert und SD (Karte und Export). Ein Verfolgen dauerte im Prototyp deutlich unter einer Sekunde, also direkt beim Klick.</li>
+<li><b>Gespeichert</b> wird in <code>Review.widths</code> nur je Linie <code>"myotube": 2</code> und <code>"path"</code> (vereinfachte Punktfolge, ganze px). Der Pfad steht bei jeder Linie der Myotube: ein paar Kilobyte doppelt, dafür überlebt er das Löschen einzelner Linien und ältere App-Versionen. Kurz oder nicht („check“) wird daraus berechnet, nichts Weiteres gespeichert. Von Hand gemessene Myotuben haben keinen Pfad.</li>
+<li><code>qt/view.py</code>: Pfade, Nummern, Labels zeichnen; mit Width zuerst Linienende, dann Linie, dann Pfad treffen, erst sonst eine neue Linie beginnen.</li>
+<li><code>qt/app.py</code>: <code>click_width</code> verfolgt oder wählt (löscht nicht mehr); ein Schlauch = <b>ein</b> <code>_edit</code>, also ein ⌘Z; ebenso ein Zug. <code>delete_key</code> auch auf Backspace (die Löschtaste am Mac ruft heute <code>reject</code>). Widget „Widths“ in der rechten Spalte.</li>
+<li><code>package._merge</code> baut zurückkommende Linien neu aus x0, y0, x1, y1, auto, by: <code>myotube</code> und <code>path</code> müssen mit (Test dazu). Eine alte Version verliert beides dort, sonst reicht sie die Schlüssel durch.</li>
+<li><b>Zwei Personen:</b> Gruppe = (Person, Nummer), nie zusammengerechnet.</li>
+<li><code>study.py</code>: <code>myotubes_per_image</code> (0 = not set), <code>positions_per_myotube</code> (Vorgabe 4), Felder in <code>_build_line_measure</code>. Eine alte Version, die die Studie speichert, verliert beide.</li>
+<li><code>export.py</code>: <code>myotube</code> und <code>check</code> in <code>width_rows</code>, neue <code>widths_images.csv</code>.</li>
+<li>Leiste und Tasten wie zuvor beschrieben: in <code>apply_display_prefs</code> approve, reject, unsure, trim, draw, fields und den ersten Trennstrich ausblenden (<code>ToolRail</code> merkt sich die Striche); deren Tasten wirkungslos; Hinweistext bei Select; Status, Kopfzeile, Symbol „begonnen“; „Set pixel size“ über <code>open_station("measure")</code>.</li>
+<li>Split: Pfade und Linien auch rechts, dort „Enhanced contrast“ vorgewählt.</li>
+</ul>
+
+<h2>Offene Fragen, je mit Vorschlag</h2>
+<ul>
+<li><b>Vorbelegung:</b> Vorschlag: neue Studien 5 Myotuben und 4 Positionen, bestehende „not set“ und 4.</li>
+<li><b>Schwelle für „check“:</b> hängt von der Vergrößerung ab. Vorschlag: Anteil der Bildbreite (geht auch ohne Pixelgröße), später an mehr Bildern prüfen.</li>
+<li><b>Prüfen im Paket (nicht blind):</b> Soll ein Reviewer einen Schlauch selbst messen können, den der Eigentümer schon gemessen hat? Vorschlag: ja; der Klick wählt nur eigene Myotuben, fremde sind nur Anzeige.</li>
+</ul>
+</section>
+
+<script>
+const IMG=2.592, UM=0.384, SHORT=200;          // image px per drawing unit, µm per image px, "check" below this path length
+// drawn tubes: y0, slope, amplitude, period, phase, width, from x, to x, faint
+const T=[[22,.05,6,170,0,24,-20,1020],[66,.06,9,190,2,30,-20,1020],[120,.07,5,150,1,18,-20,1020],[132,.03,4,200,4,22,330,1020,1],
+[190,.06,12,230,3,33,-20,1020],[244,.07,8,180,5,21,-20,1020],[298,.05,14,260,1,28,-20,1020],[350,.08,7,160,2,16,-20,1020],
+[398,.05,10,210,4,31,-20,1020],[452,.06,9,200,0,23,-20,1020],[505,.07,6,170,3,27,-20,1020],[430,.30,10,240,2,25,330,900],
+[566,.05,11,220,5,32,-20,1020],[630,.06,7,190,1,20,300,1020],[655,.02,3,90,0,22,75,215],[700,.03,8,200,2,29,-20,1020]];
+const yAt=(k,x)=>{const [y,s,a,p,f]=T[k];return y+s*x+a*Math.sin(x/p+f)}, wAt=(k,x)=>T[k][5]*(1+.07*Math.sin(x/97+k));
+const P=k=>{const [,,,,,,a,b]=T[k], lo=Math.max(a,4), hi=Math.min(b,996), n=Math.ceil((hi-lo)/25);return Array.from({length:n+1},(_,i)=>{const x=lo+(hi-lo)*i/n;return [x,yAt(k,x)]})};
+const $=s=>document.querySelector(s), svg=$("#img");
+let lines=[], undo=[], sel=null, scen="mid", tool="width", shown=true, TM=5, TP=4, msg="", drag=null;
+
+const dist=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],u=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-u*dx,p[1]-a[1]-u*dy)};
+const pdist=(p,path)=>Math.min(...path.slice(1).map((b,i)=>dist(p,path[i],b)));
+const plen=path=>path.slice(1).reduce((s,b,i)=>s+Math.hypot(b[0]-path[i][0],b[1]-path[i][1]),0);
+function at(path,s){for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(s<=d||i===path.length-1){const u=Math.min(1,s/d);return [a[0]+u*(b[0]-a[0]),a[1]+u*(b[1]-a[1]),(b[0]-a[0])/d,(b[1]-a[1])/d]}s-=d}}
+function nearestS(path,p){let best=[1e9,0],s=0;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy),u=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(d*d))),e=Math.hypot(p[0]-a[0]-u*dx,p[1]-a[1]-u*dy);if(e<best[0])best=[e,s+u*d];s+=d}return best[1]}
+// a line square to the path at length s (stands in for width.edges)
+function across(k,path,s){const [x,y,tx,ty]=at(path,s), r=wAt(k,x)/2;return {x0:x+ty*r,y0:y-tx*r,x1:x-ty*r,y1:y+tx*r,auto:true}}
+const free=()=>{const u=nums();let n=1;while(u.includes(n))n++;return n};
+function measure(k){const path=P(k), L=plen(path), n=free();for(let i=1;i<=TP;i++)lines.push({...across(k,path,L*i/(TP+1)),myotube:n,path,k});return n}
+
+const len=m=>Math.hypot(m.x1-m.x0,m.y1-m.y0), px=m=>len(m)*IMG, isPx=()=>scen==="px";
+const unit=()=>isPx()?"px":"µm", val=m=>isPx()?px(m):px(m)*UM, dec=()=>isPx()?0:1, fm=v=>v.toFixed(dec());
+const avg=v=>v.reduce((a,b)=>a+b,0)/v.length, sdev=v=>v.length>1?Math.sqrt(v.reduce((a,b)=>a+(b-avg(v))**2,0)/(v.length-1)):null;
+const nums=()=>[...new Set(lines.filter(m=>m.myotube).map(m=>m.myotube))].sort((a,b)=>a-b);
+const of=n=>lines.map((m,i)=>[m,i]).filter(([m])=>(m.myotube||0)===n);
+const pathOf=n=>(of(n).find(([m])=>m.path)||[{}])[0].path;
+const check=n=>{const p=n&&pathOf(n);return !!p&&plen(p)<SHORT};
+function stats(value){const u=nums(), v=u.length?u.map(n=>avg(of(n).map(([m])=>value(m)))):lines.map(value);
+  return {over:u.length?"myotubes":"lines",n:v.length,mean:v.length?avg(v):null,sd:sdev(v),loose:u.length?of(0).length:0}}
+const progress=()=>{const u=nums().length;return !TM?`${u} ${u===1?"myotube":"myotubes"}`:u>TM?`${u} myotubes, ${TM} planned`:`${u} of ${TM} myotubes${u===TM?". Enter finishes the image.":""}`};
+
+function picture(){
+  if(!shown){$("#lines").innerHTML="";return}
+  const txt=(x,y,s)=>`<text x="${x}" y="${y}" font-size="19" font-weight="700" fill="#F2C230" stroke="#000" stroke-width="4" paint-order="stroke">${s}</text>`;
+  const u=nums();
+  let out=u.map(n=>{const p=pathOf(n);if(!p)return "";const on=sel&&sel.t===n;
+    return `<polyline points="${p.join(" ")}" fill="none" stroke="#F2C230" stroke-width="${on?2.5:1.3}" opacity="${on?1:.65}" ${check(n)?'stroke-dasharray="7 6"':""}/>`}).join("");
+  out+=lines.map((m,i)=>{const on=sel&&sel.i===i, t=sel&&m.myotube===sel.t, d=`x1="${m.x0}" y1="${m.y0}" x2="${m.x1}" y2="${m.y1}"`;
+    let s=`<line ${d} stroke="${on?"#fff":"#000"}" stroke-width="${on?10:5}" stroke-linecap="round"/><line ${d} stroke="#F2C230" stroke-width="${on?5:2.5}"/>`;
+    // a short tube has no room for all labels on one side
+    if(t||!u.length){const up=t&&check(m.myotube)&&of(m.myotube).findIndex(([,j])=>j===i)%2;s+=txt(Math.max(m.x0,m.x1)-8,up?Math.min(m.y0,m.y1)-6:Math.max(m.y0,m.y1)+18,fm(val(m)))}
+    return s}).join("");
+  out+=u.map(n=>{const p=pathOf(n);let x,y;if(p)[x,y]=at(p,Math.min(40,plen(p)*.08));else{const m=of(n)[0][0];x=(m.x0+m.x1)/2-24;y=(m.y0+m.y1)/2}
+    const on=sel&&sel.t===n;return `<circle cx="${x}" cy="${y}" r="13" fill="${on?"#F2C230":"#000"}" stroke="#F2C230" stroke-width="2"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="17" font-weight="700" fill="${on?"#000":"#F2C230"}">${n}</text>`}).join("");
+  $("#lines").innerHTML=out;
+}
+const table=rows=>`<table class="w"><tbody>${rows.map(([m,i],k)=>`<tr data-i="${i}" class="${sel&&sel.i===i?"sel":""}"><td>${k+1}</td><td class="num">${fm(val(m))}</td><td>${m.auto?"click":"hand"}</td><td class="num"><button class="del" data-d="${i}" title="Delete this line">×</button></td></tr>`).join("")}</tbody></table>`;
+function card(){
+  let h=isPx()?`<div class="warnbox">No pixel size for this file, so widths are in px.<br>Set it in the study's Measure step.<br><button>Set pixel size</button></div>`:"";
+  if(!lines.length){$("#card").innerHTML=h+`<div class="empty">No width on this image yet: click a myotube.</div>`;return}
+  h+=`<p class="prog">${progress()}</p><div class="groups">`;
+  const loose=of(0);
+  if(loose.length){const open=!nums().length||(sel&&sel.t===0);
+    h+=`<div class="mh" data-n="0" role="button" tabindex="0"><span>Not assigned</span>${loose.length} ${loose.length===1?"line":"lines"}</div>`+(open?table(loose):"")}
+  for(const n of nums()){const g=of(n), on=sel&&sel.t===n, c=check(n);
+    h+=`<div class="mh ${on?"act":""}" data-n="${n}" role="button" tabindex="0" aria-expanded="${!!on}">${on?"▾":"▸"}<span>Myotube ${n}</span>${c?'<em class="chk">check</em>':""}<em style="font-style:normal">${g.length<TP?g.length+" of "+TP:g.length}</em><b>${fm(avg(g.map(([m])=>val(m))))}</b>${on?`<button class="del" data-dt="${n}" title="Delete myotube ${n}">×</button>`:""}</div>`
+     +(on?table(g)+(c?`<p class="note" style="margin:0 0 6px">Short path: check the widths.</p>`:""):"")}
+  const s=stats(val), t=s.over==="myotubes";
+  h+=`</div><div class="stats"><div><small>${t?"Myotubes":"Lines"}</small><b>${s.n}</b></div><div><small>Mean (${unit()})</small><b>${fm(s.mean)}</b></div><div><small>SD (${unit()})</small><b>${s.sd===null?"–":fm(s.sd)}</b></div></div>`
+   +`<p class="note">${t?"Over the myotube means, not over the lines.":"Over the lines: none belongs to a myotube."}${s.loose?` ${s.loose} not assigned, not in the mean.`:""}</p>`;
+  $("#card").innerHTML=h;
+}
+function tables(){
+  const um=isPx()?"":UM.toFixed(3), c2=v=>v===""?"":v.toFixed(2), name="P2_ME02_20x_003.tif";
+  const tab=(head,rows)=>`<table><thead><tr>${head.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const more=lines.length>6?`<p class="note" style="padding:0 6px 6px">${lines.length-6} more rows</p>`:"", bool=b=>b?"True":"False";
+  $("#stprev").innerHTML=lines.length?`<div class="xs">${tab(["Line","Myotube","Found by","Width","Pixel size from"],lines.slice(0,6).map((m,i)=>[i+1,m.myotube||"–",m.auto?"click":"hand",`${fm(val(m))} ${unit()}`,isPx()?"–":"study"]))}${more}</div>`:`<p class="note">No lines on this image.</p>`;
+  $("#x1").innerHTML=tab(["image","line","myotube","auto","check","width_px","um_per_px","width_um"],lines.slice(0,6).map((m,i)=>[name,i+1,m.myotube||"",bool(m.auto),bool(check(m.myotube)),c2(px(m)),um,um&&c2(px(m)*UM)]))+more;
+  const s=stats(px), k=um?UM:null;
+  $("#x2").innerHTML=tab(["image","reviewed","counted","mean_over","n_myotubes","n_lines","n_unassigned","n_check","width_um","width_um_sd","width_px","um_per_px"],
+    lines.length?[[name,"False","True",s.over,nums().length,lines.length,of(0).length,nums().filter(check).length,k?c2(s.mean*k):"",k&&s.sd!==null?c2(s.sd*k):"",c2(s.mean),um]]:[]);
+}
+function banner(){
+  if(tool==="select")return "Select moves the picture. Press 4 (Width) to measure again.";
+  if(tool==="note")return "Click to set a comment circle.";
+  return msg||(sel?"Drag a line along the tube, or one of its ends to fix an edge. Del removes.":"Click a myotube to measure it.");
+}
+function draw(){
+  picture();card();tables();
+  $("#count").textContent=`${nums().length} ${nums().length===1?"myotube":"myotubes"}`;
+  $("#status").innerHTML=`Image 3/8, ${progress().split(".")[0]}, 2 images finished <span class="new">NEU</span>`;
+  $("#banner").textContent=banner();
+  $('[data-k="delete"]').disabled=!sel;
+}
+const snap=()=>lines.map(m=>({...m}));
+const keep=(l=snap())=>undo.push(l);
+function undo_(){const l=undo.pop();if(!l)return;lines=l;sel=null;msg="";draw()}
+function remove(){if(!sel)return;keep();if(sel.i>=0){const t=sel.t;lines.splice(sel.i,1);sel=of(t).length?{t,i:-1}:null}else{lines=lines.filter(m=>(m.myotube||0)!==sel.t);sel=null}msg="";draw()}
+
+// what is under p: a line end, a line, a measured tube
+function hit(p){
+  if(!shown)return null;
+  for(const [i,m] of lines.entries())for(const end of [0,1])if(Math.hypot(p[0]-m["x"+end],p[1]-m["y"+end])<7)return {i,end};
+  const i=lines.findIndex(m=>dist(p,[m.x0,m.y0],[m.x1,m.y1])<6);
+  if(i>=0)return {i};
+  for(const n of nums()){const path=pathOf(n);if(path&&pdist(p,path)<avg(of(n).map(([m])=>len(m)))/2+2)return {t:n}}
+  return null;
+}
+function click(p,h){
+  msg="";
+  if(h){sel=h.i!==undefined?{t:lines[h.i].myotube||0,i:h.i}:{t:h.t,i:-1};return draw()}
+  let best=null;
+  T.forEach((t,k)=>{const path=P(k), d=pdist(p,path);if(d<wAt(k,p[0])/2+3&&(!best||d<best.d))best={k,d,faint:t[8]}});
+  if(!best||best.faint){sel=null;msg="No myotube found here. Drag lines across it by hand.";return draw()}
+  keep();sel={t:measure(best.k),i:-1};draw();
+}
+const cross=(a,b,c,d)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)!==o(a,b,d)&&o(c,d,a)!==o(c,d,b)};
+function byHand(a,b){
+  const crossed=nums().find(n=>{const path=pathOf(n);return path&&path.slice(1).some((q,i)=>cross(a,b,path[i],q))});
+  keep();const n=crossed||(sel&&sel.t)||free();
+  lines.push({x0:a[0],y0:a[1],x1:b[0],y1:b[1],auto:false,myotube:n,path:pathOf(n)});
+  sel={t:n,i:-1};msg=`Line added to myotube ${n}.`;draw();
+}
+const pt=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return [p.x,p.y]};
+svg.onpointerdown=e=>{if(tool!=="width"||e.button)return;const p=pt(e);drag={p,h:hit(p),before:snap(),moved:false};try{svg.setPointerCapture(e.pointerId)}catch(x){}};
+svg.onpointermove=e=>{if(!drag)return;const p=pt(e);if(!drag.moved&&Math.hypot(p[0]-drag.p[0],p[1]-drag.p[1])<4)return;drag.moved=true;const h=drag.h;
+  if(h&&h.i!==undefined){const o=drag.before[h.i], m={...o,auto:false}, L=len(o), ux=(o.x1-o.x0)/L, uy=(o.y1-o.y0)/L;
+    if(h.end!==undefined){const x=o["x"+h.end], y=o["y"+h.end], s=(p[0]-x)*ux+(p[1]-y)*uy;m["x"+h.end]=x+s*ux;m["y"+h.end]=y+s*uy}
+    else if(o.path&&o.k!==undefined)Object.assign(m,across(o.k,o.path,nearestS(o.path,p)),{auto:false});
+    else{const s=-(p[0]-drag.p[0])*uy+(p[1]-drag.p[1])*ux;m.x0-=s*uy;m.x1-=s*uy;m.y0+=s*ux;m.y1+=s*ux}
+    lines[h.i]=m;sel={t:m.myotube||0,i:h.i};msg="";draw()}
+  else if(!h)picture(),$("#lines").insertAdjacentHTML("beforeend",`<line x1="${drag.p[0]}" y1="${drag.p[1]}" x2="${p[0]}" y2="${p[1]}" stroke="#F2C230" stroke-width="2.5"/>`)};
+svg.onpointerup=e=>{if(!drag)return;const d=drag, p=pt(e);drag=null;
+  if(!d.moved)return click(d.p,d.h);
+  if(d.h&&d.h.i!==undefined){keep(d.before);return draw()}
+  if(!d.h&&Math.hypot(p[0]-d.p[0],p[1]-d.p[1])>=8)return byHand(d.p,p);
+  draw()};
+
+$("#card").onclick=e=>{const d=e.target.closest("[data-d]"),dt=e.target.closest("[data-dt]"),r=e.target.closest("tr[data-i]"),g=e.target.closest("[data-n]");
+  if(d){const i=+d.dataset.d;sel={t:lines[i].myotube||0,i};return remove()}
+  if(dt){sel={t:+dt.dataset.dt,i:-1};return remove()}
+  if(r){const i=+r.dataset.i;sel={t:lines[i].myotube||0,i}}else if(g)sel={t:+g.dataset.n,i:-1};else return;
+  msg="";draw()};
+document.querySelector(".rail").onclick=e=>{const b=e.target.closest(".rb");if(!b)return;const k=b.dataset.k;
+  if(["select","note","width"].includes(k)){tool=k;document.querySelectorAll(".rb").forEach(x=>{if(["select","note","width"].includes(x.dataset.k))x.classList.toggle("on",x===b)})}
+  else if(k==="delete")return remove();else if(k==="outlines"){shown=!shown;b.classList.toggle("soft",!shown)}
+  else if(k==="undo")return undo_();else if(k==="contrast"||k==="split")b.classList.toggle("soft");
+  draw()};
+document.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT")return;
+  if(e.key.toLowerCase()==="z"&&(e.metaKey||e.ctrlKey)){e.preventDefault();undo_()}
+  else if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();remove()}
+  else if(e.key==="Escape"){sel=null;msg="";draw()}});
+
+function scene(s){scen=s;undo=[];sel=null;msg="";lines=[];
+  if(s==="full")[1,4,6,8,12].forEach(measure);
+  else if(s==="mid"||s==="px")[1,4,8].forEach(measure);
+  else if(s==="old")lines=[[4,200],[4,520],[8,330],[8,700]].map(([k,x],i)=>({...across(k,P(k),x),auto:i!==2}));
+  if(s==="mid"||s==="px")sel={t:2,i:-1};
+  document.querySelectorAll("#sc button").forEach(b=>b.classList.toggle("on",b.dataset.s===s));draw()}
+function mode(m){document.documentElement.classList.toggle("dark",m==="dark");document.querySelectorAll("#th button").forEach(b=>b.classList.toggle("on",b.dataset.m===m))}
+const opts=a=>a.map(([v,t])=>`<option value="${v}">${t}</option>`).join(""), N=Array.from({length:12},(_,i)=>[i+1,i+1]);
+$("#tm").innerHTML=opts([[0,"not set"],...N]);$("#tp").innerHTML=opts(N);$("#tm").value=TM;$("#tp").value=TP;
+$("#tm").onchange=$("#tp").onchange=()=>{TM=+$("#tm").value;TP=+$("#tp").value;draw()};
+$("#sc").onclick=e=>e.target.dataset.s&&scene(e.target.dataset.s);
+$("#th").onclick=e=>e.target.dataset.m&&mode(e.target.dataset.m);
+
+// the drawn picture: green autofluorescence, a burned-in scale bar
+$("#bg").innerHTML=`<rect width="1000" height="750" fill="#04100A"/>`+T.map((t,k)=>{const p=P(k), w=t[5], faint=t[8];
+  return `<g ${faint?'filter="url(#blur)" opacity=".6"':""}><polyline points="${p.join(" ")}" fill="none" stroke="#1F7A45" stroke-width="${w}" stroke-linecap="round" opacity="${k%3?.8:.6}"/><polyline points="${p.join(" ")}" fill="none" stroke="#3DB56A" stroke-width="${w*.5}" opacity="${k%2?.45:.3}"/></g>`}).join("")
+  +`<rect x="850" y="718" width="${100}" height="6" fill="#fff"/><text x="900" y="712" text-anchor="middle" font-size="18" fill="#fff">100 µm</text>`;
+// self-check: one click sets the positions once, and short is short
+{lines=[];measure(14);console.assert(lines.length===TP&&check(1)&&!(measure(0),check(2)),"measure/check")}
+scene("mid");if(location.hash==="#dark")mode("dark");
+</script></body></html>

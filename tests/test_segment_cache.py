@@ -79,6 +79,29 @@ def test_two_models_put_the_lonely_object_into_round_two_as_proposal():
         models.run = keep
 
 
+def test_segmenting_again_with_two_rounds_keeps_the_pale_candidates():
+    from types import SimpleNamespace
+    from PIL import Image
+    from nkreview.qt.worker import CellposeWorker
+    from nkreview.state import Review
+    lab = two_discs()
+    keep = with_fake_models({"nuclei_ft": (lab == 1).astype(np.int32), "instanseg": lab})
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d).resolve(); image = folder / "a.tif"
+            Image.fromarray(np.full((120, 120, 3), 200, np.uint8)).save(image)
+            p = CellposeParams(models_key=segment.models_key([FT, IS], ROUNDS))
+            me = SimpleNamespace(models=[FT, IS], rounds=ROUNDS, stain_vectors=None)
+            CellposeWorker._prepare(me, folder, image, p, False, True)          # three rounds
+            rv = Review.load(folder, image)
+            rv.proposals = [{**segment.cached_pale(folder, image)[0], "state": "rejected"}]
+            rv.save(folder, image)
+            CellposeWorker._prepare(me, folder, image, p, True, False)          # the study now has two
+            assert [x["state"] for x in Review.load(folder, image).proposals] == ["rejected"]
+    finally:
+        models.run = keep
+
+
 def test_an_image_keeps_the_list_it_was_made_with():
     lab = two_discs()
     keep = with_fake_models({"nuclei_ft": lab, "instanseg": lab})

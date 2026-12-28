@@ -156,6 +156,113 @@ def test_images_inside_the_package():
     assert rep["found"] == 2 and len(sa.images()) == 2
 
 
+def _line(x, **kw):
+    return {"x0": float(x), "y0": 10.0, "x1": float(x), "y1": 50.0, "auto": False, **kw}
+
+
+def _lines(study):
+    """The lines of the study's first image, as that side sees them."""
+    pk.activate(study)
+    i = sorted(study.images(), key=lambda i: i.path.name)[0]
+    return [(w["x0"], w.get("by")) for w in Review.load(i.folder, i.path).widths]
+
+
+def _add_line(study, x):
+    """Through the window, as a reviewer draws it."""
+    from PySide6.QtWidgets import QApplication
+    from nkreview.qt.app import MainWindow
+    app = QApplication.instance() or QApplication([])
+    pk.activate(study)
+    w = MainWindow(study); w.show()
+    for _ in range(200):
+        app.processEvents()
+        if w.result is not None:
+            break
+        import time; time.sleep(0.02)
+    w.add_width(_line(x))
+    w.close()
+
+
+def _with_owner_line(blind):
+    s, folder = _owner_study()
+    s.blind = blind; s.save()
+    img = sorted(folder.glob("*.tif"))[0]
+    r = Review.load(folder, img); r.widths = [_line(10)]; r.save(folder, img)
+    return s, folder
+
+
+def test_blind_packages_carry_no_lines():
+    s, folder = _with_owner_line(blind=True)
+    out = Path(tempfile.mkdtemp())
+    pk.send(s, "Anna", out / "a.odrpkg", s.images())
+    sa, _ = pk.open_package(out / "a.odrpkg", _reviewer_copy(folder))
+    pk.activate(sa)
+    assert _lines(sa) == []
+    assert _lines(s) == [(10.0, None)], "the owner keeps the line"
+
+
+def test_lines_go_there_and_back_once():
+    from nkreview.export import export_study
+    s, folder = _with_owner_line(blind=False)
+    out = Path(tempfile.mkdtemp())
+    anna = pk.send(s, "Anna", out / "a.odrpkg", s.images())
+    ben = pk.send(s, "Ben", out / "b.odrpkg", s.images())
+    sa, _ = pk.open_package(out / "a.odrpkg", _reviewer_copy(folder))
+    sb, _ = pk.open_package(out / "b.odrpkg", _reviewer_copy(folder))
+    ka, kb = anna["key_id"], ben["key_id"]
+    _add_line(sa, 100); _add_line(sb, 150)
+    pa, pb = pk.make_return(sa, out / "a_back.odrpkg"), pk.make_return(sb, out / "b_back.odrpkg")
+    pk.activate(s)
+    for p in (pb, pa, pa):
+        pk.import_review(s, p)
+    want = [(10.0, None), (150.0, kb), (100.0, ka)]
+    assert _lines(s) == want, _lines(s)
+
+    old = out / "old_back.odrpkg"                    # from the version before: no "widths" at all
+    with zipfile.ZipFile(pa) as zi, zipfile.ZipFile(old, "w") as zo:
+        for n in zi.namelist():
+            data = zi.read(n)
+            if n.startswith("reviews/"):
+                d = json.loads(data); d.pop("widths", None); data = json.dumps(d).encode()
+            zo.writestr(n, data)
+    pk.import_review(s, old)
+    assert _lines(s) == want, "nothing lost"
+
+    pk.send(s, "Anna", out / "a2.odrpkg", s.images())            # a newer package keeps my own lines
+    _add_line(sa, 120)
+    sa2, _ = pk.open_package(out / "a2.odrpkg", _reviewer_copy(folder))
+    pk.activate(sa2)
+    got = _lines(sa2)
+    assert sorted(got) == sorted(want + [(120.0, ka)]), got
+
+    pk.activate(s)
+    text = (export_study(s, only_reviewed=False)["folder"] / "widths.csv").read_text("utf-8")
+    head, *rows = text.strip().split("\n")
+    assert head.split(",")[-1] == "reviewer" and {r.split(",")[-1] for r in rows} >= {"Anna", "Ben"}
+    s2, _folder = _with_owner_line(blind=False)
+    assert "reviewer" not in (export_study(s2, only_reviewed=False)["folder"] / "widths.csv").read_text("utf-8")
+
+
+def test_myotube_and_path_go_there_and_back():
+    s, folder = _with_owner_line(blind=False)
+    out = Path(tempfile.mkdtemp())
+    key = pk.send(s, "Anna", out / "a.odrpkg", s.images())["key_id"]
+    sa, _ = pk.open_package(out / "a.odrpkg", _reviewer_copy(folder))
+    pk.activate(sa)
+    img = sorted(sa.images(), key=lambda i: i.path.name)[0]
+    r = Review.load(img.folder, img.path)
+    r.widths.append(_line(100, by=key, myotube=2, path=[[1, 2], [41, 2]]))
+    r.widths.append(_line(150, by=key))
+    r.save(img.folder, img.path)
+    back = pk.make_return(sa, out / "a_back.odrpkg")
+    pk.activate(s)
+    pk.import_review(s, back)
+    mine = sorted(s.images(), key=lambda i: i.path.name)[0]
+    got = Review.load(mine.folder, mine.path).widths
+    assert got[1] == _line(100, by=key, myotube=2, path=[[1, 2], [41, 2]]), got
+    assert "myotube" not in got[2] and "path" not in got[2] and got[0] == _line(10), got
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

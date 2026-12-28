@@ -122,8 +122,42 @@ def test_pixel_size_is_asked_for_myotubes_without_one_only():
     assert d.px_row.isHidden()
     d.choose("myotube")
     assert not d.px_row.isHidden()
-    d.px.setValue(0.382); d.start()
+    d.px.unit.setCurrentIndex(d.px.unit.findData("umpx")); d.px.spin.setValue(0.382); d.start()
     assert Study.load(d.study.path).settings.cellpose.pixel_size == 0.382
+
+
+def test_new_myotube_studies_start_with_five_myotubes_of_four_positions():
+    f = _folder(KI67[:1]); d = _dialog(f, "myotube"); d.px.unit.setCurrentIndex(d.px.unit.findData("umpx")); d.px.spin.setValue(0.4); d.start()
+    s = Study.load(d.study.path)
+    assert (s.myotubes_per_image, s.positions_per_myotube) == (-1, 4)
+    s.myotubes_per_image, s.positions_per_myotube = 7, 3; s.save()
+    assert (Study.load(s.path).myotubes_per_image, Study.load(s.path).positions_per_myotube) == (7, 3)
+    old = Study.from_dict({"name": "old", "object_type": "myotube"})
+    assert (old.myotubes_per_image, old.positions_per_myotube) == (0, 4)
+    d = _dialog(_folder(KI67), "ki67"); d.start()      # not written at the default: other studies stay as they were
+    assert not {"myotubes_per_image", "positions_per_myotube"} & set(d.study.to_dict())
+
+
+def test_every_myotube_image_opens_ready_to_measure_and_finishes_at_once():
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    from nkreview.presets import apply
+    from nkreview.qt.app import MainWindow
+    from nkreview.state import Review
+    app(); f = _folder(KI67[:2]); s = Study(name="M2", folders=[str(f)]); apply(s, "myotube"); s.save()
+    for info in Study.load(s.path).images():
+        img = np.zeros((200, 200, 3), np.uint8); img[80:120, :, 1] = 200
+        Image.fromarray(img).save(info.path)
+    w = MainWindow(Study.load(s.path)); w.resize(1300, 850); w.show(); settle(1)
+    for k in range(2):
+        assert w.view._tool == "width" and w.view_combo.currentData() == "rgb", k
+        QTest.mouseClick(w.view.viewport(), Qt.LeftButton, Qt.NoModifier, w.view.mapFromScene(QPointF(100, 100)))
+        settle(.3)
+        assert len(w.review.widths) == 4, "a click on the image measures the tube"
+        here = w.idx
+        w.enter_key(); settle(.3)
+        assert Review.load(w.images[here].folder, w.images[here].path).reviewed, "one Enter finishes the image"
+    w.close()
 
 
 def test_summary_counts_the_reviewers_class_not_the_rule():
@@ -178,12 +212,16 @@ def test_myotube_study_opens_with_the_width_tool_and_its_own_pixel_size():
     from nkreview.qt.app import MainWindow
     from nkreview.qt.batch import BatchDialog
     app(); f = _folder(KI67[:1]); s = Study(name="M", folders=[str(f)]); apply(s, "myotube")
-    s.settings.cellpose.pixel_size = 0.5; s.save(); s = Study.load(s.path)
+    s.settings.cellpose.pixel_size, s.myotubes_per_image = 0.5, 10; s.save(); s = Study.load(s.path)
     w = MainWindow(s); w.show(); settle(1)
     assert not w.rail.buttons["width"].isHidden()
     assert "Segmentation" not in w.banner.text()
+    assert w.rail.buttons["width"].isChecked() and w.view._tool == "width", "the line below the image says: click"
+    queued = []; w.worker.set_queue = lambda items, *a, **k: queued.append(len(items))
     w.find_and_review(); settle(.2)
-    assert w.rail.buttons["width"].isChecked() and not any(d.isVisible() for d in w.findChildren(BatchDialog))
+    assert w.rail.buttons["width"].isChecked() and queued == [1], "the program looks for myotubes at once"
+    for d in w.findChildren(BatchDialog):
+        d.close()
     w.view.widthClicked.emit(100.0, 100.0); settle(.2)
     w.view.widthDrawn.emit(10.0, 10.0, 10.0, 50.0); settle(.2)
     assert w._um_per_px() == 0.5 and w.review.widths[-1]["x0"] == 10.0

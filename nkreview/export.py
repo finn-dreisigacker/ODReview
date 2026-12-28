@@ -11,8 +11,10 @@
   settings.json     the study incl. every parameter + app version
   overlays/*.png    contours, I₀ fields and the OD per image
   nk_export.xlsx    the three tables as sheets
-  widths.csv        myotube widths (test), one row per line, every image that has one –
-                    reviewed or not, counted or not (only written when there is one)
+  widths.csv        width lines, one row per line, every image that has one –
+                    reviewed or not, counted or not (only written when there is one); with myotube
+                    number and "check" (short path) once a line belongs to a myotube
+  widths_images.csv myotube studies: one row per image and person, mean and SD over the myotube means
 """
 
 from __future__ import annotations
@@ -27,9 +29,10 @@ import numpy as np
 from . import __version__
 from .classes import class_keys, effective_schema
 from .analysis import STATUS_KEPT, ImageResult, analyze, count_image
-from .presets import MYOTUBE
+from .pipeline.stations import is_line
 from .state import Review, load_image
 from .study import META_ROLES, ROLE_COLUMNS, ROLE_IMAGE_NUM, ImageInfo, Study, image_class, is_counted
+from .width import is_proposal
 
 
 def overlay_png(img: np.ndarray, res: ImageResult, path: Path, field_size: int) -> None:
@@ -190,23 +193,51 @@ def measure_rows(study: Study, info: ImageInfo, img: np.ndarray, res: ImageResul
     return out
 
 
-def width_rows(info: ImageInfo, rv: Review, study_um: float = 0.0) -> list[dict]:
-    """study_um: a myotube study's own µm/px, for files that carry none."""
+def width_rows(info: ImageInfo, rv: Review, study_um: float = 0.0, min_um: float = 0.0) -> list[dict]:
+    """study_um: a myotube study's own µm/px, for files that carry none; min_um: its minimum length."""
     from .segment import image_pixel_size
-    from .width import length_px
+    from .width import is_short, length_px, um_per_px
     if not rv.widths:
         return []
-    um = image_pixel_size(info.path) or study_um or float(_recall_um() or 0.0)
+    image_width = load_image(info.path).shape[1] if any(m.get("path") for m in rv.widths) else 0
+    um = um_per_px(image_pixel_size(info.path), study_um, _recall_um())[0]
     meta = {ROLE_COLUMNS[r]: info.meta.get(r, "") for r in META_ROLES if r != ROLE_IMAGE_NUM}
     rows = []
     for k, m in enumerate(rv.widths, start=1):
         n = length_px(m)
         rows.append({**meta, "image_no": info.meta.get(ROLE_IMAGE_NUM, ""),
                      "image": info.path.relative_to(info.folder).as_posix(), "line": k,
+                     "myotube": m.get("myotube") or "",
+                     "chosen_by": "program" if m.get("chosen") == "program" else "person",
                      "x0": m["x0"], "y0": m["y0"], "x1": m["x1"], "y1": m["y1"], "auto": bool(m.get("auto")),
+                     "check": bool(m.get("path")) and is_short(m["path"], image_width, min_um, um),
                      "width_px": round(n, 2), "um_per_px": um or None,
-                     "width_um": round(n * um, 2) if um else None})
+                     "width_um": round(n * um, 2) if um else None, **({"by": m["by"]} if m.get("by") else {})})
     return rows
+
+
+def width_image_rows(info: ImageInfo, rv: Review, rows: list[dict], study: Study) -> list[dict]:
+    """widths_images.csv: one row per person who measured this image; `rows` are width_rows of it."""
+    from .width import summary
+    if not rows:
+        return []
+    um = rows[0]["um_per_px"]
+    out = []
+    for by in dict.fromkeys(m.get("by") for m in rv.widths):
+        mine = [m for m in rv.widths if m.get("by") == by]
+        px = summary(mine)
+        sd = px["sd"]
+        out.append({**{k: rows[0][k] for k in (*(ROLE_COLUMNS[r] for r in META_ROLES if r != ROLE_IMAGE_NUM), "image_no", "image")},
+                    "reviewed": rv.reviewed, "counted": is_counted(info, rv, study.settings), "mean_over": px["over"],
+                    "n_myotubes": px["n"] if px["over"] == "myotubes" else 0,
+                    "n_program": len({m["myotube"] for m in mine if m.get("myotube") and m.get("chosen") == "program"}),
+                    "n_lines": len(mine),
+                    "n_unassigned": px["unassigned"],
+                    "n_check": len({r["myotube"] for r in rows if r["check"] and r.get("by") == by}),
+                    "width_um": round(px["mean"] * um, 2) if um else None,
+                    "width_um_sd": round(sd * um, 2) if um and sd is not None else None,
+                    "width_px": round(px["mean"], 2), "um_per_px": um, **({"by": by} if by else {})})
+    return out
 
 
 def _recall_um():
@@ -229,17 +260,22 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
     images = images if images is not None else study.images()
     base = Path(study.folders[0]) if study.folders else Path.home()
     out = base / "outputs" / f"nkreview_{_dt.datetime.now().strftime('%Y-%m-%d_%H%M%S')}"
-    (out / "overlays").mkdir(parents=True, exist_ok=True)
-    cells, per_image, notes, widths = [], [], [], []
+    myotubes = is_line(study)
+    (out if myotubes else out / "overlays").mkdir(parents=True, exist_ok=True)
+    cells, per_image, notes, widths, width_images = [], [], [], [], []
     schema = effective_schema(study.settings)
     skipped = 0
-    myotubes = study.object_type == MYOTUBE
     for i, info in enumerate(images):
         if progress:
             progress(i, len(images), info.path.name)
         rv = Review.load(info.folder, info.path)
-        widths += width_rows(info, rv, study.settings.cellpose.pixel_size if myotubes else 0.0)
+        if myotubes and only_reviewed and not rv.reviewed:      # what the program chose counts once
+            rv.widths = [m for m in rv.widths if not is_proposal(m)]     # someone stands for it (never saved)
+        lines = width_rows(info, rv, study.settings.cellpose.pixel_size if myotubes else 0.0,
+                           study.min_length_um if myotubes else 0.0)
+        widths += lines
         if myotubes:
+            width_images += width_image_rows(info, rv, lines, study)
             continue                                        # nothing segmented: no cells to measure
         if (only_reviewed and not rv.reviewed) or not is_counted(info, rv, study.settings):
             skipped += 1                                    # ⊘ (E / objective default) never exported
@@ -269,26 +305,40 @@ def export_study(study: Study, only_reviewed: bool = True, with_excluded: bool =
                     study.settings.i0_field_size)
     if progress:
         progress(len(images), len(images), "")
-    df = pd.DataFrame(cells)
-    summary = pd.DataFrame(summarize(cells, schema, study.label_groups))
-    imgs = pd.DataFrame(per_image)
-    agree = pd.DataFrame(agreement_rows(study))
-    df.to_csv(out / "cells.csv", index=False)
+    if any("by" in r for r in widths):                      # reviewers' lines: say whose each one is
+        from . import objects as ob
+        from .package import reviewer_names
+        names = reviewer_names(study)
+        for r in (*widths, *width_images):
+            by = r.pop("by", ob.OWNER)
+            r["reviewer"] = names.get(by, by)
+    if not any(r["myotube"] for r in widths):               # no myotubes (cell studies, older lines): as before
+        width_images = []
+        for r in widths:
+            del r["myotube"], r["chosen_by"], r["check"]
     if widths:
         pd.DataFrame(widths).to_csv(out / "widths.csv", index=False)
-    if len(agree):
-        agree.to_csv(out / "agreement.csv", index=False)
-    imgs.to_csv(out / "images.csv", index=False)
-    summary.to_csv(out / "summary.csv", index=False)
-    try:
-        with pd.ExcelWriter(out / "nk_export.xlsx") as xw:
-            df.to_excel(xw, sheet_name="cells", index=False)
-            summary.to_excel(xw, sheet_name="summary", index=False)
-            imgs.to_excel(xw, sheet_name="images", index=False)
-            if len(agree):
-                agree.to_excel(xw, sheet_name="agreement", index=False)
-    except Exception as e:      # openpyxl missing: the CSVs are the record anyway
-        notes.append(f"XLSX not written: {e}")
+    if width_images:
+        pd.DataFrame(width_images).to_csv(out / "widths_images.csv", index=False)
+    if not myotubes:                                        # lines: nothing was segmented
+        df = pd.DataFrame(cells)
+        summary = pd.DataFrame(summarize(cells, schema, study.label_groups))
+        imgs = pd.DataFrame(per_image)
+        agree = pd.DataFrame(agreement_rows(study))
+        df.to_csv(out / "cells.csv", index=False)
+        if len(agree):
+            agree.to_csv(out / "agreement.csv", index=False)
+        imgs.to_csv(out / "images.csv", index=False)
+        summary.to_csv(out / "summary.csv", index=False)
+        try:
+            with pd.ExcelWriter(out / "nk_export.xlsx") as xw:
+                df.to_excel(xw, sheet_name="cells", index=False)
+                summary.to_excel(xw, sheet_name="summary", index=False)
+                imgs.to_excel(xw, sheet_name="images", index=False)
+                if len(agree):
+                    agree.to_excel(xw, sheet_name="agreement", index=False)
+        except Exception as e:      # openpyxl missing: the CSVs are the record anyway
+            notes.append(f"XLSX not written: {e}")
     info = study.to_dict()
     info.update({"exported_at": _dt.datetime.now().isoformat(timespec="seconds"),
                  "app_version": __version__, "only_reviewed": only_reviewed,

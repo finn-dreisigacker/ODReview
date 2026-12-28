@@ -1,6 +1,6 @@
 # Plan Stufe 1: Ein Weg
 
-Stand 22.12.2026, von Opus geprüft und ergänzt, wartet auf Finns Freigabe. Mockup: `docs/mockups/004-stufe1-kette.html`.
+Stand 22.12.2026. Schritte 0 bis 7 gebaut; von 8 fehlt nur noch der Klick-Durchgang mit echten Bildern. Mockup: `docs/mockups/004-stufe1-kette.html`.
 
 ## Empfehlung: Stationen über Studienfelder sind der einzige Weg, der alte Editor entfällt
 
@@ -59,8 +59,9 @@ Tests: `QT_QPA_PLATFORM=offscreen .venv/bin/python tests/<datei>.py`
 - Test: wie unten beschrieben, `--record` schreibt den Stand.
 - Fertig: zweimal hintereinander grün, Fixtures committet.
 
-**Reihenfolge nach der Prüfung: 0, 1, 4, 2a, 2, 3, 5, 6, 7, 8.** Der Editor darf erst weg, wenn die Stationen
-alles können, was nur er kann: die Zahl der Runden (4) und den Randabstand (2a).
+**Reihenfolge: 0, 1, 4, 2a, 3, 5, 6, 7, 2, 8.** Der Editor durfte erst weg, als die Stationen alles konnten,
+was nur er konnte: Runden, Randabstand, „Segment“ und „Count by default“ je Objektiv und „Positive above OD“
+auch mit Klassenregel (Mockup Abschnitt E). `target` (Zelle oder Kern) wird nur beim Anlegen gewählt.
 
 **2a. Randabstand in die Station Segmentation.**
 - Dateien: `qt/station_window.py`, `i18n.py`, `tests/test_station_window.py`.

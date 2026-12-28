@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import __version__
+from .width import ALL_FOUND
 from .paths import app_support_dir
 from .state import I0_ABSOLUTE, I0_LOCAL, IMG_EXTS, Review, Settings, list_images
 
@@ -391,12 +392,12 @@ def _rounds(d: dict | None) -> dict:
     return d
 
 
-def pale_round(pipeline: dict | None) -> bool:
-    """Round 2 (pale nuclei) is on unless the study's Review step says 2 rounds (T057)."""
-    for n in (pipeline or {}).get("nodes", []):
+def pale_round(study: "Study") -> bool:
+    """Round 2 (pale nuclei) is on unless the study says 2 rounds: its Review step (T057), else `rounds`."""
+    for n in study.pipeline.get("nodes", []):
         if n.get("type") == "review" and n.get("enabled", True):
             return int(n.get("params", {}).get("rounds", 3)) >= 3
-    return True
+    return int(study.rounds.get("n", 3)) >= 3
 
 
 def _default_pipeline() -> dict:
@@ -424,6 +425,9 @@ def _local_dirs(study_file: str, folders: list | None = None) -> list | None:
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(d, indent=2), "utf-8")
     return folders
+
+
+MYOTUBES_PER_IMAGE = ALL_FOUND  # a new myotube study (mockup 004-myotuben-massstab.html)
 
 
 @dataclass
@@ -458,6 +462,9 @@ class Study:
     reviewers: list = field(default_factory=list)
     my_key: dict | None = None                        # a review package: the reviewer's key
     review_of: dict | None = None                     # a review package: owner, version, cache, images
+    myotubes_per_image: int = 0                       # line studies: planned myotubes, 0 = not set, -1 = all found
+    positions_per_myotube: int = 4                    # line studies: lines one click sets
+    min_length_um: float = 0.0                        # line studies: shortest tube, 0 = 20 % of the width
 
     # ── persistence ──────────────────────────────────────
     @property
@@ -467,6 +474,9 @@ class Study:
     def to_dict(self) -> dict:
         d = asdict(self)
         d.pop("file", None)
+        for k, default in (("myotubes_per_image", 0), ("positions_per_myotube", 4), ("min_length_um", 0)):
+            if d[k] == default:        # left out: other studies and their signatures stay as they were
+                del d[k]
         d["app_version"] = __version__
         return d
 
@@ -525,9 +535,18 @@ class Study:
             reviewers=list(d.get("reviewers") or []),
             my_key=d.get("my_key"),
             review_of=d.get("review_of"),
+            myotubes_per_image=max(ALL_FOUND, int(d.get("myotubes_per_image") or 0)),
+            positions_per_myotube=max(1, int(d.get("positions_per_myotube") or 4)),
+            min_length_um=max(0.0, float(d.get("min_length_um") or 0)),
         )
         s.sync_models_key()
         return s
+
+    def proposal_key(self, image: Path, computer_um: float | None) -> str:
+        from .segment import image_pixel_size
+        from .width import proposal_key, um_per_px
+        um = um_per_px(image_pixel_size(image), self.settings.cellpose.pixel_size, computer_um)[0]
+        return proposal_key(self.myotubes_per_image, self.positions_per_myotube, self.min_length_um, um)
 
     def sync_models_key(self) -> None:
         """The cache identity follows the ranked model list (segment.models_key)."""

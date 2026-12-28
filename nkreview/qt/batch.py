@@ -14,11 +14,15 @@ from PySide6.QtWidgets import (
 )
 
 from ..i18n import tr
+from ..pipeline.stations import is_line
 from ..segment import image_pixel_size, is_prepared, is_stale
 from ..state import Review
 from ..study import ImageInfo, Study, is_counted, objective_rule, pale_round
+from ..width import ALL_FOUND, outdated
 
 ALL = "__all__"
+BIAS = ("The program finds short, blurred and vacuolated myotubes less often than long, sharp ones. If a treatment "
+        "shortens or damages myotubes, the mean can shift. Check the proposals and add missing myotubes by hand.")
 
 
 class BatchDialog(QDialog):
@@ -27,12 +31,23 @@ class BatchDialog(QDialog):
         self.setWindowTitle("Segmentation"); self.resize(720, 620)
         self.setAttribute(Qt.WA_DeleteOnClose)          # drops its worker connections with it
         self.study, self.images, self.worker = study, images, worker
+        self.line = is_line(study)                  # myotubes are looked for, nothing is segmented
         p = study.settings.cellpose
-        pale = pale_round(study.pipeline)
-        self.seg = {str(i.path): is_prepared(i.folder, i.path, p, pale) for i in images}
-        # older segmentation with judgements: kept unless chosen by hand (they are carried over then)
-        self.keep_old = {str(i.path): is_stale(i.folder, i.path, p) and has_judgements(Review.load(i.folder, i.path))
-                         for i in images}
+        pale = pale_round(study)
+        self.finished_images: set[str] = set()      # myotube studies: left alone
+        if self.line:
+            reviews = {str(i.path): Review.load(i.folder, i.path) for i in images}
+            from .app import _recall
+            computer = _recall("width_um_px")
+            self.seg = {str(i.path): bool(rv.computed) and not outdated(rv.computed, study.proposal_key(i.path, computer))
+                        for i, rv in zip(images, reviews.values())}
+            self.finished_images = {k for k, rv in reviews.items() if rv.reviewed}
+            self.keep_old = dict.fromkeys(reviews, False)
+        else:
+            self.seg = {str(i.path): is_prepared(i.folder, i.path, p, pale) for i in images}
+            # older segmentation with judgements: kept unless chosen by hand (they are carried over then)
+            self.keep_old = {str(i.path): is_stale(i.folder, i.path, p)
+                             and has_judgements(Review.load(i.folder, i.path)) for i in images}
         self.counted = {str(i.path): is_counted(i, Review.load(i.folder, i.path), study.settings) for i in images}
         self.allowed = {str(i.path): objective_rule(study.settings, i.objective)["segment"] for i in images}
         self.pages = QStackedWidget()
@@ -45,7 +60,9 @@ class BatchDialog(QDialog):
     def _choose_page(self) -> QWidget:
         w = QWidget(); v = QVBoxLayout(w)
         row = QHBoxLayout(); row.addWidget(QLabel("Select:"))
-        for key, text in (("default", "Unsegmented, counted"), ("all", "All"), ("unseg", "Unsegmented"),
+        todo_words = (tr("Not computed, counted"), tr("Not computed")) if self.line \
+            else ("Unsegmented, counted", "Unsegmented")
+        for key, text in (("default", todo_words[0]), ("all", "All"), ("unseg", todo_words[1]),
                           ("none", "None"), ("invert", "Invert")):
             b = QPushButton(text); b.clicked.connect(lambda _=False, k=key: self._select(k)); row.addWidget(b)
         row.addStretch(1); v.addLayout(row)
@@ -59,13 +76,16 @@ class BatchDialog(QDialog):
             combo.currentIndexChanged.connect(lambda _: self._fill(keep=True))
             row.addWidget(QLabel(label)); row.addWidget(combo)
         row.addStretch(1); v.addLayout(row)
-        self.tree = QTreeWidget(); self.tree.setColumnCount(2); self.tree.setHeaderLabels(["Images", "Segmented"])
+        self.tree = QTreeWidget(); self.tree.setColumnCount(2); self.tree.setHeaderLabels(["Images", tr("Myotubes") if self.line else "Segmented"])
         self.tree.setColumnWidth(0, 440)
         self.tree.itemChanged.connect(lambda *_: self._update_count())
         v.addWidget(self.tree, 1)
-        self.force_cb = QCheckBox("Re-segment images that are already segmented")
+        self.force_cb = QCheckBox(tr("Compute again on images that are already computed") if self.line
+                                  else "Re-segment images that are already segmented")
         self.force_cb.toggled.connect(lambda *_: self._update_count())
         v.addWidget(self.force_cb)
+        if self.line:
+            self._line_notes(v)
         foot = QHBoxLayout()
         self.count_label = QLabel(""); foot.addWidget(self.count_label); foot.addStretch(1)
         cancel = QPushButton("Cancel"); cancel.clicked.connect(self.reject); foot.addWidget(cancel)
@@ -73,6 +93,24 @@ class BatchDialog(QDialog):
         self.start_btn.clicked.connect(lambda: self._start()); foot.addWidget(self.start_btn)   # clicked sends a bool
         v.addLayout(foot)
         return w
+
+    def _line_notes(self, v: QVBoxLayout) -> None:
+        """What a myotube computation does, and what it gets wrong."""
+        def note(text: str, cls: str = "muted") -> QLabel:
+            lb = QLabel(text); lb.setWordWrap(True); lb.setProperty("class", cls); v.addWidget(lb)
+            return lb
+        again = note(tr("Replaces only proposals you have not changed. Your own and corrected myotubes stay."))
+        again.hide()
+        self.force_cb.toggled.connect(again.setVisible)
+        n = self.study.myotubes_per_image
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("Looks for {n} myotubes per image, {p} positions each.",
+                                n=tr("all") if n == ALL_FOUND else n, p=self.study.positions_per_myotube) if n
+                             else tr("Myotubes per image is not set, so there is nothing to look for.")))
+        link = QPushButton(tr("Change in Measure")); link.setFlat(True); link.setProperty("class", "link")
+        link.clicked.connect(lambda: (self.reject(), self.parent().open_station("measure")))
+        row.addWidget(link); row.addStretch(1); v.addLayout(row)
+        note(tr(BIAS))
 
     def _fill(self, keep: bool = False) -> None:
         checked = self.chosen() if keep else set()
@@ -98,7 +136,10 @@ class BatchDialog(QDialog):
                     it = QTreeWidgetItem([("" if self.counted[key] else "⊘ ") + i.path.name,
                                           tr("older, judged") if self.keep_old[key] else "●" if self.seg[key] else "○"])
                     it.setData(0, Qt.UserRole, key)
-                    if self.allowed[key]:
+                    if key in self.finished_images and self.allowed[key]:
+                        it.setFlags(it.flags() & ~Qt.ItemIsEnabled)
+                        it.setText(1, tr("finished"))
+                    elif self.allowed[key]:
                         it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
                         it.setCheckState(0, Qt.Checked if key in checked else Qt.Unchecked)
                     else:
@@ -113,7 +154,8 @@ class BatchDialog(QDialog):
         it = QTreeWidgetItemIterator(self.tree)
         while it.value():
             item = it.value()
-            if item.data(0, Qt.UserRole) and item.flags() & Qt.ItemIsUserCheckable:
+            if item.data(0, Qt.UserRole) and item.flags() & Qt.ItemIsUserCheckable \
+                    and (item.flags() & Qt.ItemIsEnabled or not self.line):     # greyed out: finished, overview
                 yield item
             it += 1
 
@@ -146,8 +188,13 @@ class BatchDialog(QDialog):
 
     def _update_count(self) -> None:
         n, todo = len(self.chosen()), len(self._todo())
-        self.count_label.setText(f"{n} selected, {todo} to segment" + ("" if todo == n else f", {n - todo} already done"))
-        self.start_btn.setEnabled(todo > 0)
+        if self.line:
+            self.count_label.setText(tr("{n} selected, {m} to compute", n=n, m=todo)
+                                     + ("" if todo == n else tr(", {k} already done", k=n - todo)))
+        else:
+            self.count_label.setText(f"{n} selected, {todo} to segment"
+                                     + ("" if todo == n else f", {n - todo} already done"))
+        self.start_btn.setEnabled(todo > 0 and not (self.line and not self.study.myotubes_per_image))
 
     # ── run ─────────────────────────────────────────────────
     def _run_page(self) -> QWidget:
@@ -167,7 +214,7 @@ class BatchDialog(QDialog):
         v.addWidget(self.run_list, 1)
         foot = QHBoxLayout()
         self.foot_note = QLabel("", objectName="tileSub"); foot.addWidget(self.foot_note); foot.addStretch(1)
-        self.stop_btn = QPushButton("Stop after this image"); self.stop_btn.clicked.connect(self._stop)
+        self.stop_btn = QPushButton(tr("Stop") if self.line else "Stop after this image"); self.stop_btn.clicked.connect(self._stop)
         self.retry_btn = QPushButton(""); self.retry_btn.clicked.connect(self._retry); self.retry_btn.hide()
         self.close_btn = QPushButton("Keep running in background"); self.close_btn.setProperty("class", "primary")
         self.close_btn.clicked.connect(self.accept)
@@ -200,8 +247,10 @@ class BatchDialog(QDialog):
         self.run_list.clear(); self._rows = {}
         for k in todo:
             it = QListWidgetItem(""); self.run_list.addItem(it); self._rows[k] = it
-            self._set_row(k, "wait", "waiting")
-        self.worker.settings, self.worker.pale = self.study.settings, pale_round(self.study.pipeline)
+            self._set_row(k, "wait", tr("waiting") if self.line else "waiting")
+        from .app import line_args
+        self.worker.lines = line_args(self.study) if self.line else None
+        self.worker.settings, self.worker.pale = self.study.settings, pale_round(self.study)
         self.worker.models, self.worker.rounds = self.study.models, self.study.rounds
         self.worker.set_queue([(by_key[k].folder, by_key[k].path) for k in todo],
                               self.study.settings.cellpose, force=force)
@@ -212,13 +261,17 @@ class BatchDialog(QDialog):
             self._connected = True
         self.bar.setRange(0, max(self.total, 1)); self.bar.setValue(0)
         self.stop_btn.show(); self.stop_btn.setEnabled(True); self.retry_btn.hide()
-        self.close_btn.setText("Keep running in background")
-        self.foot_note.setText("You can close this window – segmentation goes on.")
+        self.close_btn.setText(tr("Keep running in background") if self.line else "Keep running in background")
+        self.foot_note.setText(tr("You can close this window – segmentation goes on.") if self.line
+                               else "You can close this window – segmentation goes on.")
         self._progress()
         self.pages.setCurrentIndex(1)
 
     def _on_started(self, path: str) -> None:
-        if path in self._rows:
+        if path in self._rows and self.line:
+            self.now.setText(tr("Now: {name}", name=Path(path).name))
+            self._set_row(path, "run", tr("looking for myotubes …"))
+        elif path in self._rows:
             px = image_pixel_size(Path(path))
             self.now.setText(f"Now: {Path(path).name}" + (f", InstanSeg at {px:.3f} µm/px" if px else ""))
             self._set_row(path, "run", "segmenting …")
@@ -227,16 +280,21 @@ class BatchDialog(QDialog):
         if path not in self._rows:
             return
         info = next((i for i in self.images if str(i.path) == path), None)
-        n = _nuclei(self.study, info) if info else None
         self.n_done += 1
-        self._set_row(path, "ok", f"{n} nuclei" if n is not None else "done")
+        if self.line:
+            self._set_row(path, "ok", _myotube_words(self.study, info) if info else "done")
+        else:
+            n = _nuclei(self.study, info) if info else None
+            self._set_row(path, "ok", f"{n} nuclei" if n is not None else "done")
         self._progress()
 
     def _on_failed(self, path: str, msg: str) -> None:
         if path not in self._rows:
             return
         self.n_done += 1; self.failed[path] = msg
-        self._set_row(path, "fail", "could not be segmented – " + msg.split(":")[0])
+        why = msg.split(":")[0]
+        self._set_row(path, "fail", tr("could not be computed – {why}", why=why) if self.line
+                      else "could not be segmented – " + why)
         self._rows[path].setToolTip(msg)
         self._progress()
 
@@ -244,27 +302,42 @@ class BatchDialog(QDialog):
         self.bar.setValue(min(self.n_done, self.total))
         left = self.total - self.n_done
         if left > 0:
-            self.run_big.setText(f"{self.n_done} of {self.total}")
             per = (time.monotonic() - self.t0) / self.n_done if self.n_done else None
+            if self.line:
+                self.run_big.setText(tr("{done} of {total}", done=self.n_done, total=self.total))
+                self.run_eta.setText(tr("about {t} left", t=_duration(per * left)) if per else tr("starting …"))
+                return
+            self.run_big.setText(f"{self.n_done} of {self.total}")
             self.run_eta.setText(f"about {_duration(per * left)} left" if per else "starting …")
             return
-        ok = self.total - len(self.failed)
-        self.run_big.setText(f"{ok} of {self.total} segmented")
-        self.run_eta.setText(f"took {_duration(time.monotonic() - self.t0)}")
-        self.now.setText(f"{len(self.failed)} image{'s' if len(self.failed) != 1 else ''} could not be segmented – see the list."
-                         if self.failed else "All done.")
-        self.foot_note.setText("The sidebar shows the new contours.")
+        ok, bad = self.total - len(self.failed), len(self.failed)
         self.stop_btn.hide()
-        self.retry_btn.setText(f"Retry {len(self.failed)} failed"); self.retry_btn.setVisible(bool(self.failed))
+        self.retry_btn.setText(tr("Retry {n} failed", n=bad) if self.line else f"Retry {bad} failed")
+        self.retry_btn.setVisible(bool(bad))
+        took = _duration(time.monotonic() - self.t0)
+        if self.line:
+            self.run_big.setText(tr("{ok} of {total} computed", ok=ok, total=self.total))
+            self.run_eta.setText(tr("took {t}", t=took))
+            self.now.setText(tr("All done.") if not bad else tr("1 image could not be computed – see the list.")
+                             if bad == 1 else tr("{n} images could not be computed – see the list.", n=bad))
+            self.foot_note.setText(tr("Proposals are waiting in the images."))
+            self.close_btn.setText(tr("Close"))
+            return
+        self.run_big.setText(f"{ok} of {self.total} segmented")
+        self.run_eta.setText(f"took {took}")
+        self.now.setText(f"{bad} image{'s' if bad != 1 else ''} could not be segmented – see the list."
+                         if bad else "All done.")
+        self.foot_note.setText("The sidebar shows the new contours.")
         self.close_btn.setText("Close")
 
     def _stop(self) -> None:
-        self.worker.set_queue([], self.study.settings.cellpose)     # the image running now still finishes
+        # cells: the image running now still finishes; myotubes: it is given up, nothing of it is kept
+        self.worker.set_queue([], self.study.settings.cellpose)
         for k, it in self._rows.items():
-            if it.text().startswith("○"):
-                self._set_row(k, "wait", "not started")
+            if it.text().startswith("○") or (self.line and it.text().startswith("◐")):
+                self._set_row(k, "wait", tr("not started") if self.line else "not started")
         self.total = self.n_done + (1 if any(it.text().startswith("◐") for it in self._rows.values()) else 0)
-        self.run_big.setText(f"Stopping, {self.n_done} done")
+        self.run_big.setText(tr("Stopping, {n} done", n=self.n_done) if self.line else f"Stopping, {self.n_done} done")
         self.stop_btn.setEnabled(False)
         self._progress()
 
@@ -289,6 +362,16 @@ def _nuclei(study: Study, info) -> int | None:
     sizes = np.bincount(cp.ravel())[1:]
     lo, hi = area_limits(study.settings, info.path)
     return int(((sizes >= lo) & ((hi <= 0) | (sizes <= hi)) & (sizes > 0)).sum())
+
+
+def _myotube_words(study: Study, info) -> str:
+    n = len({m.get("myotube") for m in Review.load(info.folder, info.path).widths
+             if m.get("myotube") and not m.get("by")})
+    if not n:
+        return tr("no myotube found")
+    if n < study.myotubes_per_image:
+        return tr("{n} of {planned} myotubes found", n=n, planned=study.myotubes_per_image)
+    return tr("1 myotube") if n == 1 else tr("{u} myotubes", u=n)
 
 
 def _duration(sec: float) -> str:

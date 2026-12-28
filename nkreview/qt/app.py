@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QEvent, QThread, Qt, QTimer
-from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
     QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMenu, QMessageBox,
@@ -35,7 +35,8 @@ from ..segment import (
     polygon_mask,
 )
 from ..objects import CLASSIFICATION_OF, OWNER, QUALITY_OF
-from ..state import I0_PER_IMAGE, MANUAL_ID_BASE, Review, app_support_dir, load_image, move_image
+from ..state import I0_PER_IMAGE, MANUAL_ID_BASE, Review, app_support_dir, load_image, move_image, tubes_path
+from ..width import is_proposal, outdated, take_proposals
 from ..study import (
     LEVEL_OBJECTIVE, META_ROLES, ROLE_CELLTYPE, ROLE_LABELS, ROLE_MARKER, ROLE_PROBAND, TARGET_NUCLEUS, ImageInfo, Study, image_class, is_counted, pale_round, save_progress,
     level_value, list_studies, proband_progress,
@@ -44,12 +45,12 @@ from .batch import mag_order
 from .cellpanel import CellPanel, Fold, chip, edit_note, state_of
 from .style import T, apply_look
 from .studies import StudyPicker, _clear_layout
+from .lines import HIDDEN_RAIL, Lines, tubes_text
 from .review_mode import DecisionPill, NucleusCard, OnResize, ToolRail, fit_head
 from .view import LEGEND, TOOL_DRAW, TOOL_NOTE, TOOL_SELECT, TOOL_WIDTH, ImageView, legend_icon
 from .docking import CENTER, LEFT, RIGHT, Panels
 from .palette import reveal
 from ..i18n import tr
-from ..presets import MYOTUBE
 from .worker import CellposeWorker
 from .. import sidebar_model as sb
 from ..pipeline import stations as stn
@@ -92,6 +93,12 @@ def _remember(**kw) -> None:
         _app_file().write_text(json.dumps(d), "utf-8")
     except OSError:
         pass
+
+
+def line_args(study) -> tuple:
+    """What the worker needs to look for myotubes (CellposeWorker._find_tubes)."""
+    return (study.myotubes_per_image, study.positions_per_myotube, study.min_length_um,
+            study.settings.cellpose.pixel_size, _recall("width_um_px"))
 
 
 def _recall(key: str):
@@ -161,6 +168,7 @@ class MainWindow(QMainWindow):
         self.worker.started.connect(self._cp_started)
         self.worker.finished.connect(self._cp_finished)
         self.worker.failed.connect(self._cp_failed)
+        self.worker.stopped.connect(self._cp_stopped)
         self.worker.idle.connect(self._update_status)
 
         self._build_ui()
@@ -194,7 +202,6 @@ class MainWindow(QMainWindow):
         m_file.addAction("Choose Study…", self.choose_study)
         self._a_batch = m_file.addAction("Segmentation…", self.open_batch, QKeySequence("Ctrl+Shift+S"))
         from ..i18n import tr
-        self._a_steps = m_file.addAction(tr("Workflow Steps…"), self.edit_steps)
         m_file.addSeparator()
         m_file.addAction("Export…", self.export)
         m_file.addSeparator()                   # sharing reviews (spec 003 §6)
@@ -287,6 +294,8 @@ class MainWindow(QMainWindow):
         self.cb_fields = QAction("I₀ fields", self); self.cb_fields.setCheckable(True)
         self.cb_fields.setChecked(True)
         self.cb_fields.toggled.connect(lambda on: self.view.set_fields_visible(on))
+        self.cb_layer = QAction("Layer", self); self.cb_layer.setCheckable(True)     # myotube studies, off at start
+        self.cb_layer.toggled.connect(self._set_layer)
 
         self.view = ImageView()
         self.view.cellClicked.connect(self.select_cell)
@@ -295,6 +304,8 @@ class MainWindow(QMainWindow):
         self.view.markClicked.connect(self.edit_mark)
         self.view.widthDrawn.connect(lambda *xy: self.add_width(dict(zip(("x0", "y0", "x1", "y1"), (round(v, 1) for v in xy)), auto=False)))
         self.view.widthClicked.connect(self.click_width)
+        self.view.lineDragged.connect(lambda *a: self.lines.drag(*a))
+        self.view.line_drag = lambda i, end, a, b: self.lines.moved(i, end, a.x(), a.y(), b.x(), b.y())
         from .comment_card import CommentCard
         self.card_c = CommentCard(self.view, self._comment_send, self._comment_edit, self._comment_delete,
                                   self._circle_delete, self._comment_closed)
@@ -328,8 +339,12 @@ class MainWindow(QMainWindow):
                               "note": lambda: self.set_tool(TOOL_NOTE), "width": lambda: self.set_tool(TOOL_WIDTH),
                               "delete": self.delete_key, "contrast": self.toggle_contrast, "split": self.toggle_split,
                               "fit": lambda: self.view.fit(), "undo": self.undo,
-                              "outlines": lambda: self.cb_contours.toggle(), "fields": lambda: self.cb_fields.toggle()})
-        for key, act in (("outlines", self.cb_contours), ("fields", self.cb_fields)):
+                              "outlines": lambda: self.cb_contours.toggle(), "fields": lambda: self.cb_fields.toggle(),
+                              "layer": lambda: self.cb_layer.toggle()})
+        self.rail.buttons["layer"].setToolTip(tr("Show the found layer (I). Only the lines are measured; the band "
+                                                 "between them is interpolated."))
+        self.rail.buttons["layer"].hide()
+        for key, act in (("outlines", self.cb_contours), ("fields", self.cb_fields), ("layer", self.cb_layer)):
             self.rail.buttons[key].setChecked(act.isChecked())
             act.toggled.connect(self.rail.buttons[key].setChecked)
         self.rail.set_tool(TOOL_SELECT)
@@ -385,6 +400,9 @@ class MainWindow(QMainWindow):
         self.panel.trim.connect(self.toggle_trim)
         self.card = NucleusCard(self.back_nucleus, self.next_nucleus, self.next_unsure)
         lay.addWidget(self.card)
+        self.lines = Lines(self)                  # myotube studies: the Widths card in place of the nucleus
+        self.widths_card = self.lines.card
+        lay.addWidget(self.widths_card)
         acts = QGridLayout(); acts.setSpacing(8)
         self.b_confirm = QPushButton("Confirm (C)"); self.b_confirm.clicked.connect(self.approve)
         self.b_confirm.setToolTip("Confirm this counted cell and jump to the next open one. C again undoes it.")
@@ -396,7 +414,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.panel); lay.addStretch(1)
         rv.addWidget(sc, 1)
 
-        foot = QFrame(objectName="paneFoot"); fv = QVBoxLayout(foot)
+        foot = self.pane_foot = QFrame(objectName="paneFoot"); fv = QVBoxLayout(foot)
         fv.setContentsMargins(14, 10, 14, 12); fv.setSpacing(8)
         frow = QHBoxLayout()
         self.b_confirm_all = QPushButton("Confirm All Open"); self.b_confirm_all.clicked.connect(self.confirm_all_open)
@@ -562,6 +580,8 @@ class MainWindow(QMainWindow):
         for b in (self.b_next_open, getattr(self, "b_strip_next", None)):
             if b is not None:
                 b.setIcon(icon("next", T()["accent_primary"]))
+        if getattr(self, "result", None) is not None:
+            self._done_text()
 
     def changeEvent(self, e) -> None:
         if e.type() == QEvent.PaletteChange and hasattr(self, "_icon_buttons"):
@@ -595,8 +615,10 @@ class MainWindow(QMainWindow):
         self.rail.buttons["width"].setVisible(width_on)
         if not width_on and self.rail.buttons["width"].isChecked():
             self.set_tool(TOOL_SELECT)
+        if hasattr(self, "widths_card"):             # not yet while the window is built
+            self._show_line_layout(self._myotubes())
         if self.img is not None:
-            self.view.set_widths(self.review.widths, self._um_per_px())
+            self._draw_widths()
         for kind, ic in self._legend_icons.items():
             ic.setPixmap(legend_icon(kind, alpha if (kind == "keep" and on) else 0.0))
 
@@ -604,21 +626,26 @@ class MainWindow(QMainWindow):
         fit_head(self.crumb, self._crumb_full, self.crumb.width())
 
     def _build_shortcuts(self) -> None:
+        def cells(fn):                  # about nuclei or I₀: inert in a myotube study
+            return lambda: self._myotubes() or fn()
         keys = {
             Qt.Key_Right: lambda: self.go(+1), Qt.Key_Left: lambda: self.go(-1),
-            Qt.Key_1: lambda: self.set_tool(TOOL_SELECT), Qt.Key_2: lambda: self.set_tool(TOOL_DRAW),
+            Qt.Key_1: lambda: self.set_tool(TOOL_SELECT), Qt.Key_2: cells(lambda: self.set_tool(TOOL_DRAW)),
             Qt.Key_3: lambda: self.set_tool(TOOL_NOTE),
             Qt.Key_4: lambda: self._width_on() and self.set_tool(TOOL_WIDTH),
-            Qt.Key_C: self.approve, Qt.Key_N: lambda: self.edit_note(self.selected),
-            Qt.Key_X: self.reject, Qt.Key_Delete: self.delete_key, Qt.Key_U: self.mark_unsure,
+            Qt.Key_C: cells(self.approve), Qt.Key_N: lambda: self.edit_note(self.selected),
+            Qt.Key_X: cells(self.reject), Qt.Key_Delete: self.delete_key, Qt.Key_U: cells(self.mark_unsure),
             Qt.Key_Space: lambda: self.cb_contours.toggle(), Qt.Key_V: self.toggle_split, Qt.Key_S: self.next_nucleus, Qt.Key_G: lambda: self.set_round(3),
-            Qt.Key_Backspace: self.reject, Qt.Key_R: self.redraw_fields,
+            Qt.Key_Backspace: lambda: self.delete_key() if self._myotubes() else self.reject(),
+            Qt.Key_R: cells(self.redraw_fields),
             Qt.Key_D: self.cycle_view, Qt.Key_O: lambda: self.cb_contours.toggle(),
-            Qt.Key_I: lambda: self.cb_fields.toggle(),
+            Qt.Key_I: lambda: (self.cb_layer if self._myotubes() else self.cb_fields).toggle(),
             Qt.Key_Return: self.enter_key, Qt.Key_Enter: self.enter_key,
-            Qt.Key_F: lambda: self.view.fit(), Qt.Key_Escape: lambda: self.view.cancel_field_drag() or self.select_cell(0),
+            Qt.Key_F: lambda: self.view.fit(),
+            Qt.Key_Escape: lambda: self.lines.escape() if self._myotubes()
+            else self.view.cancel_field_drag() or self.select_cell(0),
             Qt.Key_B: self.adjust_display, Qt.Key_K: self.toggle_contrast, Qt.Key_E: self.toggle_counted,
-            Qt.Key_T: self.toggle_trim, Qt.Key_Q: lambda: self.edit_quality([self.idx] if self.idx >= 0 else []),
+            Qt.Key_T: cells(self.toggle_trim), Qt.Key_Q: lambda: self.edit_quality([self.idx] if self.idx >= 0 else []),
         }
         for key, fn in keys.items():
             QShortcut(QKeySequence(key), self, activated=fn)
@@ -704,20 +731,27 @@ class MainWindow(QMainWindow):
         self.panel.configure(study.measures, [g for g in study.label_groups if g.get("applies_to") == "object"])
         self._label_keys()
         self.apply_display_prefs()              # the width tool belongs to myotube studies
+        self.split_combo.blockSignals(True)      # lines are checked against the enhanced view
+        self.split_combo.setCurrentIndex(self.split_combo.findData(
+            "contrast" if self._myotubes() else _recall("split_mode") or "gray"))
+        self.split_combo.blockSignals(False)
         self._legend_field.setText("I₀ fields 1–3 of this image" if study.settings.i0_scope == I0_PER_IMAGE
                                    else "I₀ fields 1–3 of the selected")
         self.images = images
         self._name_views()
         self.failed.clear(); self.running.clear()
         self.idx = -1
+        for i in range(len(images)):            # found while another study was open, or before a restart
+            self._take_tubes(i)
         _remember(study=study.file)
         self.setWindowTitle(f"ODReview {__version__} — {study.name}")
         self.filter_mode = sidebar_local(study)["filter"]
         self._build_tree()
         self.apply_sidebar_local(build=False)
         self.worker.stain_vectors = study.settings.stain_vectors
-        self.worker.settings, self.worker.pale = study.settings, pale_round(study.pipeline)
+        self.worker.settings, self.worker.pale = study.settings, pale_round(study)
         self.worker.models, self.worker.rounds = study.models, study.rounds
+        self.worker.lines = line_args(study) if stn.is_line(study) else None
         self.worker.set_queue([], study.settings.cellpose)   # nothing runs until File › Segmentation …
         self._update_study_button()
         self._mount_workflow()
@@ -732,7 +766,7 @@ class MainWindow(QMainWindow):
     def _show_review_bar(self) -> None:
         ro = self.study.review_of
         reviewer = bool(ro)
-        for a in self._owner_only + [self._a_batch, self._a_steps]:
+        for a in self._owner_only + [self._a_batch]:
             a.setEnabled(not reviewer)
         self.a_return.setEnabled(reviewer)
         if not reviewer:
@@ -1143,6 +1177,8 @@ class MainWindow(QMainWindow):
             return ST_RUN
         if Review.load(info.folder, info.path).reviewed:
             return ST_DONE
+        if self._myotubes():
+            return ST_SEG if Review.load(info.folder, info.path).computed else ST_WAIT
         return ST_SEG if has_cellpose_cache(info.folder, info.path, self.study.settings.cellpose) else ST_WAIT
 
     def _save_progress(self) -> None:
@@ -1164,7 +1200,10 @@ class MainWindow(QMainWindow):
         old = self._is_outdated(rv)
         off = not is_counted(info, rv, self.study.settings)
         t = T()
-        started = st in (ST_SEG, ST_WAIT) and bool(rv.decisions)
+        line = self._myotubes()
+        started = st in (ST_SEG, ST_WAIT) and bool(rv.decisions or (line and (rv.removed or any(
+            m.get("by") == self.lines.me and not is_proposal(m) for m in rv.widths))))
+        proposed = line and st == ST_SEG and not started and any(map(is_proposal, rv.widths))
         self._side[i] = (sb.HIDDEN if off else sb.FINISHED if st == ST_DONE else
                          sb.STARTED if started else sb.OPEN)
         # the shape says the state, the colour only supports it (mockup sidebar.html)
@@ -1172,6 +1211,8 @@ class MainWindow(QMainWindow):
                      ST_DONE: ("st_done", "state_finished"), ST_ERR: ("st_err", "accent_error")}[st]
         if started:
             name, col = "st_run", "accent_primary"
+        elif proposed:
+            name = "st_prop"
         from .icons import icon
         it.setIcon(0, icon("st_off" if off else name, t["fg_muted" if off else col], 14))
         g = self._group.get(i, "")
@@ -1179,9 +1220,13 @@ class MainWindow(QMainWindow):
         f = it.font(0); f.setStrikeOut(off); it.setFont(0, f)
         it.setForeground(0, QColor(T()["fg_muted"]) if off else QColor(self.palette().text().color()))
         what = {ST_WAIT: "Not segmented", ST_RUN: "Running", ST_SEG: "Started" if started else "Segmented",
-                ST_DONE: "Reviewed", ST_ERR: "Failed"}[st] + (", hidden: not counted (E)" if off else "")
+                ST_DONE: "Reviewed", ST_ERR: "Failed"}[st]
+        if line and st in (ST_WAIT, ST_SEG):
+            what = tr("Started") if started else tr("Computed, not reviewed") if proposed else tr("Computed, no myotube found") if st == ST_SEG else tr("Not computed")
+        what += ", hidden: not counted (E)" if off else ""
+        if line and st == ST_SEG and outdated(rv.computed, self.study.proposal_key(info.path, _recall("width_um_px"))):
+            what += "\n" + tr("Computed with other settings")
         if old:
-            from ..i18n import tr
             what += "\n" + tr(OUTDATED_HINT)
         it.setToolTip(0, f"{what}\n{self.failed.get(str(info.path), str(info.path))}")
         cls = image_class(info, rv, self.study.settings)
@@ -1225,6 +1270,7 @@ class MainWindow(QMainWindow):
         self.undo_stack.clear()
         self.selected = 0
         self.sel_prop = -1
+        self.lines.reset()
         self._set_enabled(True)
         m = info.meta
         bits = [f"{ROLE_LABELS[k].lower()}: {m[k]}" for k in META_ROLES if m.get(k)]
@@ -1239,23 +1285,24 @@ class MainWindow(QMainWindow):
         self.set_round(self._auto_round())
 
     # ── analysis / redraw ───────────────────────────────────
-    def _recompute(self, fit: bool = False) -> None:
+    def _recompute(self, fit: bool = False, analyse: bool = True) -> None:
         if self.img is None:
             return
-        info = self.images[self.idx]
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            cp = cached_cellpose(info.folder, info.path, self.study.settings.cellpose)
-            # not segmented yet: no contours at all (no OD-threshold stand-in)
-            self.unsegmented = cp is None
-            if cp is None:
-                cp = np.zeros(self.img.shape[:2], np.int32)
-            self.result = analyze(info.folder, info.path, self.img, self.study.settings, self.review, cp)
-            if self.result.pins_changed:
-                self.review.save(info.folder, info.path)
-            self._annotate_rims()
-        finally:
-            QApplication.restoreOverrideCursor()
+        if analyse or self.result is None:
+            info = self.images[self.idx]
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                cp = cached_cellpose(info.folder, info.path, self.study.settings.cellpose)
+                # not segmented yet: no contours at all (no OD-threshold stand-in)
+                self.unsegmented = cp is None
+                if cp is None:
+                    cp = np.zeros(self.img.shape[:2], np.int32)
+                self.result = analyze(info.folder, info.path, self.img, self.study.settings, self.review, cp)
+                if self.result.pins_changed:
+                    self.review.save(info.folder, info.path)
+                self._annotate_rims()
+            finally:
+                QApplication.restoreOverrideCursor()
         if self.selected and self._row(self.selected) is None:
             self.selected = 0
         if not self.selected and self.result.rows:
@@ -1263,13 +1310,43 @@ class MainWindow(QMainWindow):
         self._render_base(fit)
         self.view.set_cells(self.result.labels, self.result.rows, self.selected)
         self.view.set_marks(self.review.marks)
-        self.view.set_widths(self.review.widths, self._um_per_px())
+        self._draw_widths()
         self._draw_fields()
         self._sync_controls()
         self._fill_table()
         self._update_detail()
         self._update_status()
         self._update_review()
+
+    def _draw_widths(self) -> None:
+        if self._myotubes():
+            self.lines.draw()
+        else:
+            self.view.set_widths(self.review.widths, self._um_per_px())
+
+    def _set_layer(self, on: bool) -> None:
+        self.view.layer = self.view2.layer = on
+        if self._myotubes() and self.result is not None:
+            self._show_lines()
+
+    def _show_lines(self) -> None:
+        """Myotube study: the selection or the tool changed, the lines did not."""
+        if self.result is not None:
+            self.lines.draw()
+            self._sync_controls()
+            self._fill_table()
+
+    def _show_line_layout(self, line: bool) -> None:
+        """Rail and right pane: a myotube study shows only what works on lines."""
+        for key in HIDDEN_RAIL:
+            self.rail.buttons[key].setVisible(not line)
+        self.rail.seps[0].setVisible(not line)
+        self.rail.buttons["layer"].setVisible(line)
+        for w in (self.progress, self.summary, self.card, self.b_more, self.pane_foot):
+            w.setVisible(not line)
+        self.widths_card.setVisible(line)
+        self.view.set_fields_visible(not line and self.cb_fields.isChecked())
+        self.rail.buttons["delete"].setEnabled(True)
 
     def _draw_fields(self) -> None:
         cm = self.result.cells.get(self.selected)
@@ -1321,6 +1398,9 @@ class MainWindow(QMainWindow):
         self.rail.buttons["split"].setChecked(self.split_on)
         self.view2.setVisible(self.split_on); self.split_combo.setVisible(self.split_on)
         self.view.twin = self.view2 if self.split_on else None
+        if self.split_on and self.result is not None and self._myotubes():
+            if self.split_combo.currentData() == "contrast":
+                self._prepare_contrast()
         if self.split_on and self.result is not None:
             v2 = self.view2
             v2.set_pixmap(self._base(self.split_combo.currentData()))
@@ -1329,6 +1409,10 @@ class MainWindow(QMainWindow):
             v2.set_proposals((self.review.proposals or []) if self._pale_round() else [], self.sel_prop)
             v2.set_contours_visible(self.view.contours_visible); v2.set_fields_visible(self.view.fields_visible)
             v2.set_fill(self.view.fill_kept, self.view.fill_alpha)
+            if self._myotubes():
+                v2.set_fields_visible(False)
+                v2.set_tubes(self.review.widths, self._um_per_px(), self.lines.sel, self.lines.me,
+                             self.lines.proposed(), self.study.min_length_um)
             self._draw_fields()
             QTimer.singleShot(0, lambda: self._link(self.view, self.view2))   # after the layout gave it its size
         self._label_panes()
@@ -1370,6 +1454,14 @@ class MainWindow(QMainWindow):
             lb.setText(names.get(mode, mode)); lb.adjustSize(); lb.setVisible(self.split_on)
 
     def _sync_controls(self) -> None:
+        if self._myotubes():
+            self.banner.setText(self.lines.banner())
+            self.rail.buttons["delete"].setEnabled(self.lines.sel is not None)
+            if not self.unsegmented and self._is_outdated(self.review):
+                self.banner.setText(self.banner.text() + "  " + tr(OUTDATED_HINT))
+            self._quality_banner()
+            self._done_text()
+            return
         r = self.result
         own = self.review.method is not None or self.review.threshold is not None
         for w, fn in ((self.method_combo, lambda: self.method_combo.setCurrentIndex(
@@ -1377,8 +1469,7 @@ class MainWindow(QMainWindow):
                       (self.thr_spin, lambda: self.thr_spin.setValue(r.threshold)),
                       (self.cb_only_this, lambda: self.cb_only_this.setChecked(own))):
             w.blockSignals(True); fn(); w.blockSignals(False)
-        self.banner.setText(tr("Click a myotube to measure its width, or drag a line across it.") if self._myotubes()
-                            else "Not segmented yet – File › Segmentation …" if self.unsegmented else r.note)
+        self.banner.setText("Not segmented yet – File › Segmentation …" if self.unsegmented else r.note)
         if not self.unsegmented and self._is_outdated(self.review):
             self.banner.setText((self.banner.text() + "  " + tr(OUTDATED_HINT)).strip())
         info = self.images[self.idx] if 0 <= self.idx < len(self.images) else None
@@ -1388,6 +1479,12 @@ class MainWindow(QMainWindow):
         self._done_text()
 
     def _fill_table(self) -> None:
+        if self._myotubes():
+            u = len(self.lines.numbers())
+            self.img_name.setText(self.images[self.idx].path.name if self.idx >= 0 else "")
+            self.img_done.setText(tubes_text(u, 0))
+            self.lines.fill()
+            return
         rows = self.result.rows
         n = {k: 0 for k in ("confirmed", "kept", "warn", "excluded", "discarded")}
         for r in rows:
@@ -1437,6 +1534,11 @@ class MainWindow(QMainWindow):
         rows = self.result.rows if self.result else []
         kept = sum(r["status"] == STATUS_KEPT for r in rows)
         conf = sum(bool(r.get("confirmed")) for r in rows)
+        if self._myotubes() and self.result is not None:
+            self.status.setText(tr("Image {pos}/{n}, {tubes}, {k} images finished", pos=pos, n=len(self.visible),
+                                   tubes=tubes_text(len(self.lines.numbers()), self.study.myotubes_per_image),
+                                   k=len(self._reviewed)) + (f", {cp}" if cp else ""))
+            return
         nouns = "nuclei" if self.study and self.study.target == TARGET_NUCLEUS else "cells"
         self.status.setText(f"Image {pos}/{len(self.visible)}, {conf}/{kept} {nouns} confirmed" + (f", {cp}" if cp else ""))
 
@@ -1446,8 +1548,10 @@ class MainWindow(QMainWindow):
         self.undo_stack.append(copy.deepcopy(self.review))
         fn(self.review)
         self.review.save(info.folder, info.path)
-        self._recompute()
+        self._recompute(analyse=not self._myotubes())     # lines change no pixel: nothing to analyse again
         self._refresh_item(self.idx)
+        if self._myotubes():
+            self._update_status()
 
     def undo(self) -> None:
         if self.undo_stack:
@@ -1458,8 +1562,11 @@ class MainWindow(QMainWindow):
             if self.review.proposals is None:
                 self.review.proposals = props
             self.review.save(info.folder, info.path)
-            self._recompute()
+            self.lines.reset()
+            self._recompute(analyse=not self._myotubes())
             self._refresh_item(self.idx)
+            if self._myotubes():
+                self._update_status()
             if 0 <= k < len(self.review.marks):             # an open card shows the restored entry
                 self.edit_mark(k)
             elif k >= 0:
@@ -1646,7 +1753,9 @@ class MainWindow(QMainWindow):
         self._decide(dc.UNSURE)
 
     def delete_key(self) -> None:
-        """Del: a contour drawn by hand goes; any other nucleus is rejected."""
+        """Del: a contour drawn by hand goes; any other nucleus is rejected. Myotube studies: the selection."""
+        if self._myotubes():
+            return self.lines.delete()
         r = self._row(self.selected)
         if r and r["manual"] and self.sel_prop < 0:
             self.delete_manual()
@@ -1663,9 +1772,9 @@ class MainWindow(QMainWindow):
         if open_:
             self._edit(lambda rv: [dc.decide(rv, c, pale.NUCLEUS) for c in open_])
 
-    # ── myotube width (test) ────────────────────────────────
+    # ── myotube width (lines.py: myotube studies) ───────────
     def _myotubes(self) -> bool:
-        return self.study is not None and self.study.object_type == MYOTUBE
+        return self.study is not None and stn.is_line(self.study)
 
     def _width_on(self) -> bool:
         """In a myotube study always; elsewhere a test, off unless switched on in Settings › Display."""
@@ -1673,22 +1782,30 @@ class MainWindow(QMainWindow):
 
     def _um_per_px(self) -> float:
         """µm/px from the file (camera XMP), else a myotube study's own, else Settings › Display; 0 = report px."""
-        px = image_pixel_size(self.images[self.idx].path) if self.images else 0.0
-        px = px or (self.study.settings.cellpose.pixel_size if self._myotubes() else 0.0)
-        return px or float(_recall("width_um_px") or 0.0)
+        from ..width import um_per_px
+        return um_per_px(image_pixel_size(self.images[self.idx].path) if self.images else 0.0,
+                         self.study.settings.cellpose.pixel_size if self._myotubes() else 0.0,
+                         _recall("width_um_px"))[0]
 
     def add_width(self, m: dict) -> None:
-        if self.result is not None:
+        if self.result is not None and self._myotubes():
+            self.lines.hand(m)
+        elif self.result is not None:
+            if self.study.review_of:                    # only a reviewer's own lines go back to the owner
+                m = {**m, "by": self.study.my_key["key_id"]}
             self._edit(lambda rv: rv.widths.append(m))
 
     def click_width(self, x: float, y: float) -> None:
-        """A click on a width line removes it; elsewhere it finds the myotube's edges (if switched on)."""
+        """Myotube study: select or measure a tube. The test switch in cell studies: a click on a width
+        line removes it, elsewhere it finds the edges (if switched on)."""
         if self.result is None:
             return
+        if self._myotubes():
+            return self.lines.click(x, y)
         k = self.view.width_at(x, y)
         if k >= 0:
             self._edit(lambda rv: rv.widths.pop(k))
-        elif self._myotubes() or _recall("width_auto"):
+        elif _recall("width_auto"):
             from ..width import edges
             m = edges(self.img, x, y)
             if m is None:
@@ -1951,7 +2068,7 @@ class MainWindow(QMainWindow):
             self._recompute()
 
     def open_batch(self, preselect: list[str] | None = None, start: bool = False) -> None:
-        if self.study is None:
+        if self.study is None or (self._myotubes() and self.study.review_of):
             return
         from .batch import BatchDialog
         dlg = BatchDialog(self, self.study, self.images, self.worker)
@@ -1965,15 +2082,19 @@ class MainWindow(QMainWindow):
         dlg.open()
 
     def find_and_review(self) -> None:
-        """After "New study": find the objects at once; myotubes are measured by hand, so their tool."""
+        """After "New study": find the objects at once; a myotube study also gets the width tool."""
         if self._myotubes():
-            self.set_tool(TOOL_WIDTH); return
+            self.set_tool(TOOL_WIDTH)
+            if not self.study.myotubes_per_image:
+                return
         self.open_batch(start=True)
 
     # ── tools / view ────────────────────────────────────────
     def set_tool(self, tool: str) -> None:
         self.rail.set_tool(tool)
         self.view.set_tool(tool)            # the right side of the split only selects and pans
+        if self._myotubes() and self.result is not None:
+            self._sync_controls()
 
     def set_view_mode(self, mode: str) -> None:
         self.view_mode = mode
@@ -2045,7 +2166,7 @@ class MainWindow(QMainWindow):
         return [p for p in (self.review.proposals or []) if not p.get("edge")]
 
     def _pale_round(self) -> bool:
-        return pale_round(self.study.pipeline if self.study else None)
+        return pale_round(self.study) if self.study else True
 
     def _round_counts(self) -> dict:
         ids = self._queue()
@@ -2070,6 +2191,11 @@ class MainWindow(QMainWindow):
             return
         if n == 2 and not self._pale_round():
             n = 3
+        if self._myotubes():                    # no nuclei, no rounds: a click measures, Enter finishes
+            self.round, self.sel_prop = 3, -1
+            self.set_tool(TOOL_WIDTH)
+            self._update_review()
+            return
         self.round = n
         self.view_combo.setCurrentIndex(self.view_combo.findData("rgb" if n == 1 else "contrast"))
         self.set_tool(TOOL_DRAW if n == 3 else TOOL_SELECT)
@@ -2154,6 +2280,9 @@ class MainWindow(QMainWindow):
         self._update_review()
 
     def _done_text(self) -> None:
+        from .icons import icon
+        tick = self._myotubes() and not self.review.reviewed
+        self.b_done.setIcon(icon("done", T()["fg_on_accent"]) if tick else QIcon())
         if self.review.reviewed:
             self.b_done.setText("↺ Undo Reviewed"); return
         c = self._round_counts()
@@ -2246,9 +2375,48 @@ class MainWindow(QMainWindow):
                 return i
         return -1
 
+    def is_computing(self) -> bool:
+        """The image shown is being worked on, or waits for it."""
+        path = self.images[self.idx].path
+        return str(path) in self.running or self.worker.queued(path)
+
+    def _take_tubes(self, i: int) -> None:
+        """Myotubes the worker left in the cache go into the review; only the window writes reviews."""
+        info = self.images[i]
+        found = tubes_path(info.folder, info.path)
+        if not self._myotubes() or self.study.review_of or not found.exists():
+            return
+        try:
+            cache = json.loads(found.read_text("utf-8"))
+            tubes = cache["tubes"]
+        except (OSError, ValueError, KeyError):
+            found.unlink(missing_ok=True); return
+        rv = self.review if i == self.idx else Review.load(info.folder, info.path)
+        key = self.study.proposal_key(info.path, _recall("width_um_px"))
+        stale = cache.get("key", key) != key                # the settings changed since
+        if not rv.reviewed and not stale:                   # finished images are left alone
+            rv.widths = take_proposals(rv.widths, rv.removed, tubes, self.study.myotubes_per_image)
+            rv.computed = key
+            rv.save(info.folder, info.path)
+            if i == self.idx:
+                self.lines.reset()
+                self.undo_stack.clear()                     # undo would take the proposals away again
+        found.unlink(missing_ok=True)
+
     def _cp_started(self, path: str) -> None:
         self.running.add(path)
-        self._refresh_item(self._index_of(path))
+        i = self._index_of(path)
+        self._refresh_item(i)
+        if i >= 0 and i == self.idx and self._myotubes():
+            self._sync_controls()
+        self._update_status()
+
+    def _cp_stopped(self, path: str) -> None:
+        self.running.discard(path)
+        i = self._index_of(path)
+        self._refresh_item(i)
+        if i >= 0 and i == self.idx:
+            self._sync_controls()
         self._update_status()
 
     def _cp_finished(self, path: str) -> None:
@@ -2256,12 +2424,16 @@ class MainWindow(QMainWindow):
         self.failed.pop(path, None)
         i = self._index_of(path)
         if i >= 0:
+            if i == self.idx and self._myotubes() and QApplication.mouseButtons() != Qt.NoButton:
+                QTimer.singleShot(200, lambda: self._cp_finished(path))      # not under a drag
+                return
+            self._take_tubes(i)
             self._refresh_item(i)
             if i == self.idx:
                 info = self.images[i]
                 self._contrast = (None, None)                 # prepared now
                 self._take_pale(info)
-                self._recompute()
+                self._recompute(analyse=not self._myotubes())
         self._update_status()
 
     def _cp_failed(self, path: str, msg: str) -> None:
@@ -2384,19 +2556,24 @@ class MainWindow(QMainWindow):
         if self.workflow_win is not None:
             self.workflow_win.station = None
         keep = self.images[self.idx].path if self.idx >= 0 else None
+        if self._myotubes():
+            self._record_settings(w)
         self.open_study(w)
         back = next((i for i, info in enumerate(self.images) if info.path == keep), None)
         if back is not None:
             self.go_to(back)
         self.banner.setText(tr("{station} saved.", station=tr(stn.LABELS[key])))
 
-    def edit_steps(self) -> None:
-        """The step editor of spec 002 (previews, single steps), for what the stations do not show."""
-        from .pipeline_editor import PipelineEditor
-        ed = PipelineEditor(self, self.study, self.images)
-        ed.exec()
-        if ed.saved_study is not None:
-            self.open_study(ed.saved_study)
+    def _record_settings(self, new) -> None:
+        """Proposals from before the settings were recorded get the old ones, if these changed now."""
+        computer = _recall("width_um_px")
+        for info in self.images:
+            rv = Review.load(info.folder, info.path)
+            if rv.computed is True:
+                was = self.study.proposal_key(info.path, computer)
+                if was != new.proposal_key(info.path, computer):
+                    rv.computed = was
+                    rv.save(info.folder, info.path)
 
     # ── Workflow panel: the chain (spec 003 §8) ─────────────
     def _mount_workflow(self, sel: str | None = None) -> None:
@@ -2501,7 +2678,7 @@ class MainWindow(QMainWindow):
             return self._fields
         from PySide6.QtWidgets import QCheckBox, QFormLayout, QGroupBox, QRadioButton
         from .studies import StudySettings
-        dlg = StudySettings(self, self.study, embedded=True)
+        dlg = StudySettings(self, self.study)
         out, seen = [], set()
 
         def is_field_label(w: QLabel) -> bool:       # a form row's label, not a value shown in a label

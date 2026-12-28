@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QApplication, QToolButton,
 )
 
 from ..segment import METHOD_CELLPOSE, METHOD_HYBRID, METHOD_THRESHOLD, MODEL_FT, MODEL_INSTANSEG, ft_available
+from ..pipeline.stations import is_line
 from .cellpanel import Fold
 from .style import T
 from ..od import FOXP3_PRESET, STAIN_PRESETS
@@ -904,7 +905,9 @@ class StudyForm:
         s.method, s.threshold = self.m_method.currentData(), round(self.m_thr.value(), 4)
         s.cellpose.input = self.m_input.currentData()
         s.cellpose.model = self.m_model.currentData()
-        s.cellpose.pixel_size = round(self.m_px.value(), 3)
+        # a myotube study keeps more decimals than this form shows (pixel_size.py): untouched stays as it is
+        if not (is_line(st) and round(s.cellpose.pixel_size, 3) == round(self.m_px.value(), 3)):
+            s.cellpose.pixel_size = round(self.m_px.value(), 3)
         s.max_cell_area = self.m_maxarea.value()
         s.cellpose.diameter = float(self.m_diam.value())
         s.cellpose.flow_threshold = round(self.m_flow.value(), 3)
@@ -1122,9 +1125,8 @@ class StudySettings(StudyForm, QDialog):
     """The study's settings: navigation on the left, one page per topic, and a
     footer with the number of unsaved changes, Discard and Save."""
 
-    def __init__(self, parent, study: Study, start_page: str = "", embedded: bool = False):
+    def __init__(self, parent, study: Study, start_page: str = ""):
         QDialog.__init__(self, parent)
-        self.embedded = embedded           # pages sit in the editor's inspector: no title, no note
         self.orig = copy.deepcopy(study)
         self.study = copy.deepcopy(study)
         self.saved: Study | None = None
@@ -1144,10 +1146,9 @@ class StudySettings(StudyForm, QDialog):
                     "i0": self._page_i0, "analysis": self._page_analysis}
         for key, title, sub in SETTINGS_PAGES:
             page = QWidget(); v = QVBoxLayout(page)
-            v.setContentsMargins(*((0, 8, 0, 8) if embedded else (28, 22, 28, 22))); v.setSpacing(12)
-            if not embedded:
-                t = QLabel(tr(title)); t.setStyleSheet("font-size: 21px; font-weight: 700;")
-                v.addWidget(t); v.addWidget(QLabel(tr(sub), objectName="caption", wordWrap=True))
+            v.setContentsMargins(28, 22, 28, 22); v.setSpacing(12)
+            t = QLabel(tr(title)); t.setStyleSheet("font-size: 21px; font-weight: 700;")
+            v.addWidget(t); v.addWidget(QLabel(tr(sub), objectName="caption", wordWrap=True))
             builders[key](v)
             v.addStretch(1)
             self._pages[key] = self.stack.addWidget(_scroll(page))
@@ -1220,8 +1221,7 @@ class StudySettings(StudyForm, QDialog):
         self._page_templates(v)
 
     def _page_folders(self, v: QVBoxLayout) -> None:
-        if not self.embedded:                    # the setup editor shows them on its Images step instead
-            self._card(v, self._folder_rows_box())
+        self._card(v, self._folder_rows_box())
 
     def _page_app(self, v: QVBoxLayout) -> None:
         from ..i18n import LANGUAGES, language, set_language
@@ -1237,8 +1237,6 @@ class StudySettings(StudyForm, QDialog):
         self._page_display(v)
 
     def _page_images(self, v: QVBoxLayout) -> None:
-        if self.embedded:
-            self._card(v, self._folder_rows_box())
         self._card(v, self._names_box())
         self.notread_title = QLabel("", objectName="tileTitle")
         self.notread_list = QLabel("", objectName="tileSub"); self.notread_list.setWordWrap(True)
@@ -1393,9 +1391,9 @@ class StudySettings(StudyForm, QDialog):
         self.nuc_card = self._nucleus_model_box(); v.addWidget(self.nuc_card)
         self.r_nuc.toggled.connect(lambda _: self._sync_nucleus_model())
         self._sync_nucleus_model()
-        body = QVBoxLayout() if self.embedded else QHBoxLayout()    # embedded: the narrow step inspector
+        body = QHBoxLayout()
         body.setSpacing(16)
-        self.sample_img = QLabel("No sample image", objectName="sampleImage"); self._img = 190 if self.embedded else 380
+        self.sample_img = QLabel("No sample image", objectName="sampleImage"); self._img = 380
         self.sample_img.setFixedSize(self._img, self._img)
         self.sample_img.setAlignment(Qt.AlignCenter)
         left = QVBoxLayout(); left.addWidget(self.sample_img); self.sample_cap = QLabel("", objectName="caption")

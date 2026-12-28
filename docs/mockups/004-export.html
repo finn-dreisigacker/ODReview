@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview: Export wählen (Mockup)</title>
+<style>
+/* Farben 1:1 aus nkreview/theme.py */
+:root{--bg:#FAFBFC;--side:#F2F4F7;--panel:#FFFFFF;--stat:#F2F4F7;--alt:#E8ECF2;--fg:#1A2233;--fg2:#5A6577;--muted:#616B7C;--line:#E3E7EE;--acc:#2161D9;--onacc:#FFFFFF;--warn:#975E0C;--ok:#1B7A4D;color-scheme:light}
+.dark{--bg:#1B2330;--side:#232C3B;--panel:#1F2837;--stat:#181F2B;--alt:#2A3447;--fg:#E8ECF2;--fg2:#98A2B3;--muted:#969DAA;--line:#364152;--acc:#5B9CFF;--onacc:#1B2330;--warn:#F5A742;--ok:#4CC596;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;padding:0 0 30px;font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg)}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:transparent}input{accent-color:var(--acc);margin:2px 0 0}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px}.top h1{font-size:15px;margin:0 auto 0 0}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--alt);border-radius:8px;padding:2px}.seg button{color:var(--fg2);padding:4px 12px;border-radius:6px}.seg button.on{background:var(--panel);color:var(--fg);font-weight:600}
+.cap{color:var(--fg2);margin:0 20px 12px;max-width:900px}section{margin:0 20px;max-width:900px}h2{font-size:14px;margin:22px 0 8px}li{margin:3px 0}
+code{background:var(--alt);border-radius:4px;padding:0 3px;overflow-wrap:anywhere}
+.stage{margin:0 20px;display:flex;justify-content:center}
+.dlg{width:720px;max-width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.station{width:1100px;max-width:100%;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.chain{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:8px 12px;background:var(--stat);border-bottom:1px solid var(--line);color:var(--fg2)}.chain b{color:var(--fg);border:1px solid var(--acc);border-radius:8px;padding:2px 8px}
+.cols2{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr)}.cols2>div{padding:14px 16px;min-width:0}.cols2>div:first-child{background:var(--side);border-right:1px solid var(--line)}
+@media(max-width:900px){.cols2{grid-template-columns:minmax(0,1fr)}.cols2>div:first-child{border-right:0;border-bottom:1px solid var(--line)}}
+.dlg h3,.station h3{margin:0 0 6px;font-size:15px}.pt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
+.out{border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.o{border-bottom:1px solid var(--line);padding:7px 10px}.o:last-child{border-bottom:0}
+.oh{display:flex;gap:8px;align-items:flex-start}.oh label{display:flex;gap:8px;flex:1;min-width:0}.oh b{display:block}.oh small{color:var(--fg2);display:block;font-size:12px}
+.btn{border:1px solid var(--line);border-radius:8px;padding:4px 11px;background:var(--panel);white-space:nowrap}.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}.btn:disabled{opacity:.45;cursor:default}
+input:disabled{opacity:.5}.off b{opacity:.55}
+.colbox{margin:8px 0 2px 22px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--side)}
+.colbox .g{font-weight:600;margin:6px 0 2px}.colbox .l{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 10px}.colbox .l label{display:flex;gap:6px;min-width:0;overflow-wrap:anywhere;font:12px ui-monospace,Menlo,monospace}
+.lock{font-size:11px;color:var(--muted)}
+.vals label{display:flex;gap:8px;margin:4px 0}.vals small{color:var(--fg2);display:block;font-size:12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px}.tabs button{padding:2px 9px;border-radius:6px;color:var(--fg2);font:12px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}.tabs button.on{background:var(--alt);color:var(--fg);font-weight:600}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}td+td{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}
+.note{color:var(--fg2);font-size:12px;margin:5px 0}.how{background:var(--alt);border-radius:8px;padding:7px 10px;margin:6px 0}
+.warn{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:10px 0 0}
+.lockbar{background:var(--alt);border-radius:8px;padding:7px 10px;margin:0 0 8px}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.row{display:flex;gap:8px;margin:5px 0}
+.asg{max-height:320px;overflow:auto}.asg th{position:sticky;top:0;background:var(--panel)}.asg tbody tr{cursor:pointer;user-select:none}.asg tr.sel{background:color-mix(in srgb,var(--acc) 16%,var(--panel))}.asg td+td{text-align:left}.given{color:var(--muted)}
+.fill{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0}.fill label{display:flex;flex-direction:column;gap:2px;flex:1;min-width:130px}.fill input{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 7px;width:100%}
+.done{border:1px solid var(--ok);border-radius:8px;padding:8px 10px;margin:10px 0 0;overflow-wrap:anywhere}
+.ex{display:inline-block;font-size:10px;font-weight:700;color:var(--warn);border:1px solid var(--warn);border-radius:4px;padding:0 4px;vertical-align:middle}
+.mine{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;margin:0 20px 10px;color:var(--fg2)}.mine label{display:flex;gap:6px}
+</style></head><body>
+<div class="top"><h1>Export wählen (Mockup, keine App)</h1>
+<div class="seg" id="sc"></div>
+<div class="seg" id="th"><button class="on" data-m="light">Light</button><button data-m="dark">Dark</button></div></div>
+<p class="cap">Alles ist anklickbar. Die Knöpfe oben wechseln den Zustand. <b>Alle Zahlen und Probandennamen sind erfundene Beispieldaten.</b> Spaltennamen sind die aus <code>export.py</code>; neu ist nur, was mit „new“ markiert ist.</p>
+<div class="mine" id="mine"></div>
+<div class="stage" id="stage"></div>
+<p class="cap" style="margin-top:12px" id="why"></p>
+
+<section>
+<h2>Regeln</h2>
+<ul>
+<li><b>Vorgabe = heute.</b> Wer nichts ändert, bekommt dieselben Dateien mit denselben Spalten. Prism ist aus. Keine Umbenennung von Spalten oder Dateien.</li>
+<li><b>Spalten:</b> Gespeichert wird, was <em>abgewählt</em> ist. So erscheinen Spalten, die später dazukommen (neues Maß, neuer Reviewer), von selbst. Weil die Vorgabe „alle Spalten“ ist, gibt es „All“ und „None“, kein eigenes „Standard“. Gesperrte Spalten bleiben immer.</li>
+<li><b>Ein Wert, zwei Fenster:</b> Die Wahl steht einmal in der Studie. Die Export-Station und das Export-Fenster zeigen sie und speichern dorthin (Station: „Save“, Fenster: „Export“, „Cancel“ verwirft). „reviewed images only“ und „include discarded …“ gelten wie heute nur für diesen Lauf.</li>
+<li><b>Version:</b> Eine andere Export-Wahl ändert keine Messung. Sie soll die Studienversion nicht hochzählen, sonst wirken verschickte Pakete veraltet. Sie reist trotzdem in <code>study.json</code> und Vorlage mit. Steht alles auf Vorgabe, steht nichts in der Datei.</li>
+<li><b>Excel</b> hat dieselben Spalten wie die CSV-Dateien. <code>agreement.csv</code> (bei mehreren Reviewern) und <code>settings.json</code> werden immer geschrieben, ebenso <code>widths.csv</code> in Zellstudien, wenn es Linien gibt.</li>
+</ul>
+<h2>Prism-Tabelle</h2>
+<ul>
+<li>Eine CSV je Wert: erste Spalte Proband, je Gruppe eine Spalte, leer wo nichts gemessen ist. Gedacht für eine Prism-„Column“-Tabelle mit Zeilentiteln.</li>
+<li><b>Mit Zeitpunkten:</b> je Gruppe und Zeitpunkt eine Spalte („Control T0“, „Control T1“, …). Eine Zeile bleibt eine Person, gepaarte Tests gehen direkt. Eine Grouped-Tabelle mit Zeitpunkten als Zeilen würde die Person in Unterspalten verstecken.</li>
+<li><b>Ohne Gruppen, mit Zeitpunkten:</b> die Zeitpunkte sind die Spalten.</li>
+<li>Zwei Marker oder Zelltypen in einer Studie werden nie gemischt: je Kombination eine eigene Datei (<code>summary.csv</code> trennt sie heute schon).</li>
+<li>Anteile stehen wie in <code>summary.csv</code> als 0 bis 1.</li>
+</ul>
+</section>
+<script>
+const $=s=>document.querySelector(s);
+const META=["subject","group","timepoint","cell_type","marker","date"];
+const TABLES={
+ cells:{file:"cells.csv",title:"Per object",text:"One row per cell: measures, labels, who judged.",lock:[...META,"image_no","image","folder","cell"],
+  cols:{"Review state":["reviewed","status","reason","discarded","confirmed","decision","unsure","has_note","manual","origin","contour","contour_counted","edge","edge_cell","debris_suspect"],
+  "Position and shape":["x","y","area_px","area_um2","diameter_eq_um","rim_radius_um"],
+  "Intensity and OD":["od","od_mean","od_pixel_mean","positive","class","class_source","threshold_od","mean_gray","od_grey","od_dab","od_blue","od_foxp3","od_rest","speckle_dab","dab_od_mean","dab_iod","total_od_mean","h_channel_od_mean","share_od_above","too_dark","pixel_od_mean","pixel_od_sd","pixel_od_median","pixel_od_p5","pixel_od_p95"],
+  "Background":["i0","i0_ok","i0_warning","i0_background","i0_dev_pct","i0_field_spread_pct","ring_i0_dev_pct","i0_field1","i0_field2","i0_field3"],
+  "Radial profile":["profile_r1","profile_r2","profile_r3","profile_r4","profile_r5","rim_slope_pct_per_um","rim_width_um"],
+  "Classes":["foxp3_rule","foxp3_final","foxp3_reviewers","foxp3_agree","exists_final","exists_reviewers","exists_agree"],
+  "Reviewers":["foxp3_Anna","foxp3_Ben","exists_Anna","exists_Ben"]}},
+ images:{file:"images.csv",title:"Per image",text:"One row per image: counts, quality, versions.",lock:[...META,"image_no","image","folder"],
+  cols:{"Counts":["reviewed","n_confirmed","n_not_nucleus","n_unsure","n_open","n_excluded","n_pale","n_drawn"],"Intensity and OD":["od_mean","n_positive","share_positive"],"Classes":["foxp3_n_neg","foxp3_share_neg","foxp3_n_pos","foxp3_share_pos","foxp3_open"],"Quality":["quality_final","quality_reason","quality_reviewers","quality_agree"],"Versions":["app_version","study_version","models"]}},
+ summary:{file:"summary.csv",title:"Per subject",text:"One row per subject, group, timepoint, cell type and marker.",lock:["subject","group","timepoint","cell_type","marker"],
+  cols:{"Counts":["n_images","n_cells","n_pale","n_drawn"],"Intensity and OD":["od_mean","od_sd","od_median","n_positive","share_positive"],"Classes":["foxp3_n_neg","foxp3_share_neg","foxp3_n_pos","foxp3_share_pos","foxp3_open"]}},
+ widths:{file:"widths.csv",title:"Per line",text:"One row per width line, in px and µm.",lock:[...META,"image_no","image","myotube","line","reviewer"],
+  cols:{"Width":["width_um","width_px","um_per_px"],"How it was made":["chosen_by","auto","check"],"Line ends":["x0","y0","x1","y1"]}},
+ widthimg:{file:"widths_images.csv",title:"Per image",text:"One row per image and person: mean over the myotubes.",lock:[...META,"image_no","image","reviewer"],
+  cols:{"Width":["width_um","width_um_sd","width_px","um_per_px","mean_over"],"Counts":["n_myotubes","n_program","n_lines","n_unassigned","n_check"],"Review state":["reviewed","counted"]}}
+};
+const VALUES={
+ treg:[["od_mean","OD, mean","Mean of all the subject's confirmed cells, pooled. Same number as summary.csv.",.214,.02],
+  ["od_median","OD, median","Median of the same cells.",.205,.02],
+  ["n_cells","Confirmed cells","Count of confirmed cells.",180,40],
+  ["foxp3_share_pos","Share FoxP3 positive (your class)","Positive / confirmed cells that have a class. Cells without a class are left out.",.071,.02],
+  ["share_positive","Share above the OD cut-off","Confirmed cells with OD above the study's cut-off / confirmed cells. The rule, not your class. Only with a cut-off set.",.083,.02]],
+ myo:[["width_um","Myotube width, µm","Proposal, new: mean over all the subject's myotubes in finished images (each myotube = mean of its lines).",18.4,2.2],
+  ["n_myotubes","Measured myotubes","Proposal, new: count of those myotubes.",40,5]]};
+const OUT={treg:[["cells"],["images"],["summary"],["xlsx","Excel file","nk_export.xlsx: the tables above as sheets."],["overlays","Contour images","overlays/: one PNG per image with contours, background fields and OD."]],
+ myo:[["widths"],["widthimg"]]};
+const fresh=()=>({treg:{on:{cells:1,images:1,summary:1,xlsx:1,overlays:1,prism:0},off:{},values:["od_mean"]},myo:{on:{widths:1,widthimg:1,prism:0},off:{},values:["width_um"]}});
+const STATES=[["treg","1. NK or Treg"],["myo","2. Myotubes"],["noname","3. Names missing"],["warn","4. Unfinished images"],["pkg","5. Reviewer package"],["station","6. Export station"]];
+const WHY={treg:"Treg-Studie als Beispiel; NK sieht gleich aus, ohne die FoxP3-Zeilen. Bei Ki67 stehen statt „share FoxP3 positive“ die Anteile je Stufe (<code>ki67_share_negative</code>, <code>_weak</code>, <code>_moderate</code>, <code>_strong</code>). „Prism table“ anhaken, um die Vorschau zu sehen.",
+ myo:"Myotuben: keine Konturbilder, kein Excel (wie heute). Die Zeile „per subject“ als eigene Datei gibt es nicht; der Wert je Proband steht nur in der Prism-Tabelle und ist ein Vorschlag.",
+ noname:"Deine Studie „Myotuben“ mit <code>1.tif</code> bis <code>12.tif</code>: die Namen nennen weder Proband noch Gruppe. „Assign subjects and groups…“ trägt beides ein. <b>Die Dateien werden nicht umbenannt</b>; die Einträge stehen in der Studie (in der App gehört die Tabelle zur Import-Station, das Export-Fenster öffnet sie nur) und reisen im Paket mit. Bei Zellkulturen heißt „subject“ die unabhängige Probe, zum Beispiel ein Well oder eine Kulturschale: mehrere Bilder derselben Probe bekommen denselben Eintrag. Grau ist, was aus dem Dateinamen kommt. Ein eigener Eintrag geht vor, Löschen holt den Namen zurück.",
+ warn:"Der Hinweiskasten gibt es heute schon. Bei Myotuben darf er nicht „not segmented yet“ sagen (heute tut er das).",
+ pkg:"Im Prüfpaket sind die Stationen schreibgeschützt („Set by owner“). Die Wahl ist darum auch im Fenster fest; exportieren geht weiter.",
+ station:"Die Station zeigt dieselbe Wahl wie das Export-Fenster: hier ändern, „Save“, dann Zustand 1 ansehen. Die Zeile in der Kette zählt mit."};
+let stored=fresh(), draft=fresh(), state="treg", open=null, tab=null, msg="", tp=true, onlyrev=true, excl=false, kind="treg";
+const kindNow=()=>state==="myo"||state==="noname"?"myo":state==="station"||state==="warn"||state==="pkg"?kind:"treg";
+let asg={}, work={}, sel=new Set(), anchor=0, assigning=false, showT=false, named=false;
+const files12=()=>Array.from({length:12},(_,i)=>named?"P0"+(Math.floor(i/3)+1)+"_"+(i%3+1)+".tif":i+1+".tif");
+const given=(f,key)=>named&&key==="subject"?f.split("_")[0]:"";
+const value=(a,f,key)=>(a[f]&&a[f][key])||given(f,key);
+function assigned(){
+ const rows=files12().map(f=>({s:value(asg,f,"subject"),g:value(asg,f,"group"),t:value(asg,f,"timepoint")}));
+ const hasG=rows.some(r=>r.g),hasT=rows.some(r=>r.t),used=rows.filter(r=>r.s&&(hasG||hasT)&&(!hasG||r.g)&&(!hasT||r.t));
+ return {used,out:rows.length-used.length};
+}
+const esc=x=>x.replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const col=r=>(r.g+" "+r.t).trim();
+function assignedTable(key){
+ const v=VALUES.myo.find(x=>x[0]===key), u=assigned().used, subs=[...new Set(u.map(r=>r.s))].sort(), cols=[...new Set(u.map(col))].sort();
+ return '<div class="tbl"><table><thead><tr><th>subject</th>'+cols.map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr></thead><tbody>"+subs.map((n,i)=>"<tr><td>"+esc(n)+"</td>"+cols.map((c,j)=>{
+  const k=u.filter(r=>r.s===n&&col(r)===c).length;
+  return "<td>"+(!k?"":key==="n_myotubes"?k*10:(v[3]+(rnd(i+1,j+3)-.5)*2*v[4]).toFixed(1))+"</td>"}).join("")+"</tr>").join("")+"</tbody></table></div>";
+}
+function assignDialog(){
+ const fs=files12(), keys=["subject","group",...(showT?["timepoint"]:[])];
+ const field=key=>{const vals=[...sel].map(i=>value(work,fs[i],key)), own=[...sel].map(i=>(work[fs[i]]||{})[key]||""), same=a=>a.every(x=>x===a[0]);
+  const v=sel.size&&same(own)?own[0]:"", ph=!sel.size?"select rows first":!same(vals)?"(mixed)":vals[0]||"";
+  return '<label>'+key+'<input type="text" data-fill="'+key+'" value="'+esc(v)+'" placeholder="'+esc(ph)+'" '+(sel.size?"":"disabled")+"></label>"};
+ return '<div class="dlg" role="dialog" aria-label="Assign subjects and groups"><h3>Assign subjects and groups <span class="ex">new</span></h3><p class="note">Click a row, shift-click for a range, or All. Type once to fill the selected rows. Files are not renamed.</p>'+
+  '<div class="row" style="flex-wrap:wrap;align-items:center"><button class="btn" data-a="all">All</button><button class="btn" data-a="nosel">None</button><span class="note" id="nsel">'+sel.size+' selected</span><label style="display:flex;gap:6px;margin-left:auto"><input type="checkbox" id="showT" '+(showT?"checked":"")+'>Timepoint column (optional)</label></div>'+
+  '<div class="fill">'+keys.map(field).join("")+"</div>"+
+  '<div class="tbl asg"><table><thead><tr><th>image</th>'+keys.map(k=>"<th>"+k+"</th>").join("")+"</tr></thead><tbody>"+fs.map((f,i)=>assignRow(f,i,keys)).join("")+"</tbody></table></div>"+
+  '<div class="foot"><button class="btn" data-a="acancel">Cancel</button><button class="btn primary" data-a="asave">Save</button></div></div>';
+}
+const assignRow=(f,i,keys)=>'<tr tabindex="0" data-row="'+i+'" aria-selected="'+sel.has(i)+'" class="'+(sel.has(i)?"sel":"")+'"><td>'+f+"</td>"+keys.map(k=>{const own=(work[f]||{})[k];return "<td"+(own?"":' class="given" title="from the file name"')+">"+esc(own||given(f,k))+"</td>"}).join("")+"</tr>";
+function pickRow(i,range){
+ if(range){const [a,b]=[anchor,i].sort((x,y)=>x-y);sel=new Set();for(let n=a;n<=b;n++)sel.add(n)}else{sel=new Set([i]);anchor=i}
+ render();const r=$('[data-row="'+i+'"]');r&&r.focus();
+}
+const rnd=(a,b)=>{const x=Math.sin(a*91.7+b*47.3)*43758.5;return x-Math.floor(x)};
+function prism(k,key){
+ const v=VALUES[k].find(x=>x[0]===key), groups=["Control","Exercise"], cols=groups.flatMap(g=>(tp?["T0","T1"]:[""]).map(t=>({g,t,name:(g+" "+t).trim()})));
+ const subs=["P01","P02","P03","P04","P05","P06","P07"];
+ const has=(s,g)=>{const i=subs.indexOf(s);return (i<4?g==="Control":g==="Exercise")||(s==="P04"&&g==="Exercise")};
+ const rows=subs.map((s,i)=>"<tr><td>"+s+"</td>"+cols.map((c,j)=>{
+   if(!has(s,c.g)||(s==="P06"&&c.t==="T1"))return "<td></td>";
+   const x=v[3]+(rnd(i+1,j+1+key.length)-.5)*2*v[4]+(c.g==="Exercise"&&c.t==="T1"?v[4]:0);
+   return "<td>"+(v[3]>=30?Math.round(x):x.toFixed(v[3]<1?3:1))+"</td>"}).join("")+"</tr>").join("");
+ return '<div class="tbl"><table><thead><tr><th>subject</th>'+cols.map(c=>"<th>"+c.name+"</th>").join("")+"</tr></thead><tbody>"+rows+"</tbody></table></div>";
+}
+function columns(k,key,locked){
+ const t=TABLES[key], off=draft[k].off[key]||[], d=locked?"disabled":"";
+ return '<div class="colbox"><div class="row"><button class="btn" data-all="'+key+'" '+d+'>All</button><button class="btn" data-none="'+key+'" '+d+'>None</button></div>'+
+  '<div class="g">Always kept <span class="lock">(identify the row, locked)</span></div><div class="l">'+t.lock.map(c=>'<label><input type="checkbox" checked disabled>'+c+"</label>").join("")+"</div>"+
+  Object.entries(t.cols).map(([g,cs])=>'<div class="g">'+g+(g==="Reviewers"?' <span class="lock">(only in shared reviews)</span>':"")+'</div><div class="l">'+cs.map(c=>'<label><input type="checkbox" data-col="'+key+'|'+c+'" '+(off.includes(c)?"":"checked")+" "+d+">"+c+"</label>").join("")+"</div>").join("")+
+  '<p class="note">The columns follow the study: its measures, stains, classes and reviewers.</p></div>';
+}
+function list(k){
+ const locked=state==="pkg", c=draft[k], here=state==="noname", a=here?assigned():null, noname=here&&!a.used.length;
+ let h='<div class="out">';
+ for(const [key,title,text] of OUT[k]){
+  const t=TABLES[key];
+  h+='<div class="o"><div class="oh"><label><input type="checkbox" data-on="'+key+'" '+(c.on[key]?"checked":"")+(locked?" disabled":"")+"><span><b>"+(t?t.title:title)+"</b><small>"+(t?t.file+". "+t.text:text)+"</small></span></label>";
+  if(t){const n=(c.off[key]||[]).length;h+='<button class="btn" data-open="'+key+'" aria-expanded="'+(open===key)+'">Columns…'+(n?" ("+n+" off)":"")+"</button>"}
+  h+="</div>"+(open===key?columns(k,key,locked):"")+"</div>";
+ }
+ const pon=c.on.prism&&!noname;
+ h+='<div class="o'+(noname?" off":"")+'"><div class="oh"><label><input type="checkbox" data-on="prism" '+(pon?"checked":"")+(noname||locked?" disabled":"")+"><span><b>Prism table <span class=\"ex\">new</span></b><small>One value per subject, groups as columns. One CSV per value.</small></span></label></div>";
+ if(noname)h+='<div class="warn">Not possible: no image has both a subject and a group (or timepoint). '+(named?"The file names give only the subject.":"The file names (1.tif … 12.tif) name neither.")+'<div class="row"><button class="btn primary" data-a="assign">Assign subjects and groups…</button></div></div>';
+ else if(here)h+='<div class="colbox">'+(a.out?'<div class="warn" style="margin:0 0 6px">'+a.out+" of 12 images are left out of the Prism table: subject, group or timepoint is missing.</div>":"All 12 images are assigned. ")+'<button class="btn" data-a="assign">Assign subjects and groups…</button></div>';
+ if(pon){
+  const vals=VALUES[k], vsel=c.values, cur=vsel.includes(tab)?tab:vsel[0];
+  h+='<div class="colbox vals">'+vals.map(v=>'<label><input type="checkbox" data-val="'+v[0]+'" '+(vsel.includes(v[0])?"checked":"")+(locked?" disabled":"")+"><span>"+v[1]+"<small>"+v[2]+"</small></span></label>").join("")+
+   '<div class="how">'+(k==="myo"?"Hidden (E) images are left out. With “reviewed images only” off, unfinished images add only the lines you made yourself.":"A subject's value pools its cells, it is not a mean of image means. Only confirmed cells; hidden (E) images are left out.")+"</div>";
+  if(cur&&here){h+='<div class="tabs">'+vsel.map(s=>'<button class="'+(s===cur?"on":"")+'" data-tab="'+s+'">prism_'+s+".csv</button>").join("")+"</div>"+assignedTable(cur)+'<p class="note"><span class="ex">example data</span> Columns follow your groups. Blank = no image assigned there.</p>'}
+  else if(cur){h+='<div class="tabs">'+vsel.map(s=>'<button class="'+(s===cur?"on":"")+'" data-tab="'+s+'">prism_'+s+".csv</button>").join("")+"</div>"+prism(k,cur)+
+   '<p class="note"><span class="ex">example data</span> Blank = nothing measured. P04 is in both groups and keeps one row.</p>'}
+  else h+='<div class="warn">Pick at least one value, or untick “Prism table”.</div>';
+  h+="</div>";
+ }
+ h+='</div></div><p class="note">settings.json (the study with every parameter) is always written.'+(k==="treg"?" agreement.csv too, when several people reviewed.":"")+"</p>";
+ return h;
+}
+const files=k=>{const c=draft[k],f=[];for(const [key,,] of OUT[k])if(c.on[key])f.push(TABLES[key]?TABLES[key].file:key==="xlsx"?"nk_export.xlsx":"overlays/");
+ if(c.on.prism&&!(state==="noname"&&!assigned().used.length))c.values.forEach(v=>f.push("prism_"+v+".csv"));f.push("settings.json");return f};
+const summary=k=>{const c=stored[k],n=OUT[k].filter(([x])=>TABLES[x]&&c.on[x]).length;return n+(n===1?" table":" tables")+(c.on.prism?", Prism":"")};
+const bad=k=>draft[k].on.prism&&!(state==="noname"&&!assigned().used.length)&&!draft[k].values.length;
+function render(){
+ const k=kindNow();
+ $("#sc").innerHTML=STATES.map(([s,n])=>'<button class="'+(s===state?"on":"")+'" data-s="'+s+'">'+n+"</button>").join("");
+ const pick=["warn","pkg","station"].includes(state);
+ $("#mine").innerHTML="Mockup-Schalter: "+(pick?'<label><input type="radio" name="k" data-kind="treg" '+(kind==="treg"?"checked":"")+'>Treg</label><label><input type="radio" name="k" data-kind="myo" '+(kind==="myo"?"checked":"")+">Myotubes</label>":"")+(state==="noname"?'<label><input type="checkbox" id="named" '+(named?"checked":"")+">Beispiel: Dateinamen nennen den Probanden (P01_1.tif …)</label>":'<label><input type="checkbox" id="tp" '+(tp?"checked":"")+">Beispiel mit Zeitpunkten</label>");
+ $("#why").innerHTML=WHY[state];
+ const name=state==="noname"?"Myotuben":k==="myo"?"C2C12 Myotubes":"Treg FoxP3";
+ const note=msg?'<div class="done">'+msg+"</div>":"";
+ if(state==="noname"&&assigning){$("#stage").innerHTML=assignDialog();return}
+ if(state==="station"){
+  $("#stage").innerHTML='<div class="station"><div class="chain">Import → Segmentation → Probability → Review → Labels → Measure → <b>Export: '+summary(k)+'</b></div><div class="cols2"><div><h3>Export</h3><p class="pt">What comes out</p>'+list(k)+
+   '<div class="foot"><button class="btn" data-a="revert">Cancel</button><button class="btn" data-a="save">Save</button><button class="btn primary" data-a="export">Export…</button></div>'+note+
+   '</div><div><p class="pt">'+(k==="myo"?"widths.csv":"cells.csv")+' of the first image <span class="ex">example data</span></p>'+preview(k)+"</div></div></div>";
+  return;
+ }
+ const lockbar=state==="pkg"?'<div class="lockbar">Set by Finn, version 3. What is exported is fixed by the owner of the study.</div>':"";
+ const warn=state==="warn"||state==="noname"?'<div class="warn">Before exporting: '+(k==="myo"?"3 image(s) not reviewed yet":"1 image(s) not segmented yet (would be measured with the OD threshold only), 3 image(s) not reviewed yet")+"</div>":"";
+ $("#stage").innerHTML='<div class="dlg" role="dialog" aria-label="Export"><h3>Export</h3><p style="margin:0 0 8px"><b>'+name+"</b> – to <code>outputs/nkreview_&lt;time&gt;/</code> in the study's first folder</p>"+lockbar+list(k)+
+  '<label class="row"><input type="checkbox" id="only" '+(onlyrev?"checked":"")+">reviewed images only</label>"+(k==="treg"?'<label class="row"><input type="checkbox" id="excl" '+(excl?"checked":"")+">include discarded and excluded cells (flagged)</label>":"")+warn+
+  '<div class="foot"><button class="btn" data-a="cancel">Cancel</button><button class="btn primary" data-a="export" '+(bad(k)?"disabled":"")+">Export</button></div>"+note+"</div>";
+}
+function preview(k){
+ const t=TABLES[k==="myo"?"widths":"cells"], off=draft[k].off[k==="myo"?"widths":"cells"]||[];
+ if(!draft[k].on[k==="myo"?"widths":"cells"])return '<p class="note">'+t.file+" is not ticked.</p>";
+ const cols=[...t.lock.slice(0,3),"image",t.lock.at(-1),...Object.values(t.cols).flat().filter(c=>!off.includes(c))];
+ const val=(c,i)=>({subject:"P01",group:"Control",timepoint:"T0",image:"P01_T0_01.tif",cell:i,myotube:1,line:i})[c]??(c.startsWith("width")?(18+i/3).toFixed(1):"…");
+ return '<div class="tbl"><table><thead><tr>'+cols.map(c=>"<th>"+c+"</th>").join("")+"</tr></thead><tbody>"+[1,2,3].map(i=>"<tr>"+cols.map(c=>"<td>"+val(c,i)+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>";
+}
+const copy=o=>JSON.parse(JSON.stringify(o));
+document.addEventListener("click",e=>{
+ const row=e.target.closest("[data-row]");if(row)return pickRow(+row.dataset.row,e.shiftKey);
+ const b=e.target.closest("button");if(!b)return;const d=b.dataset,k=kindNow();
+ if(d.m){document.documentElement.classList.toggle("dark",d.m==="dark");[...$("#th").children].forEach(x=>x.classList.toggle("on",x===b));return}
+ if(d.s){assigning=false;state=d.s;draft=copy(stored);open=null;msg=""}
+ else if(d.open){open=open===d.open?null:d.open}
+ else if(d.all){draft[k].off[d.all]=[];msg=""}
+ else if(d.none){draft[k].off[d.none]=Object.values(TABLES[d.none].cols).flat();msg=""}
+ else if(d.tab)tab=d.tab;
+ else if(d.a==="cancel"||d.a==="revert"){draft=copy(stored);open=null;msg="Cancelled: the study keeps its stored choice."}
+ else if(d.a==="save"){stored=copy(draft);msg="Saved in the study. The Export window shows the same."}
+ else if(d.a==="assign"){assigning=true;work=copy(asg);sel=new Set();showT=files12().some(f=>value(work,f,"timepoint"));anchor=0;msg=""}
+ else if(d.a==="all")sel=new Set(files12().keys());
+ else if(d.a==="nosel")sel=new Set();
+ else if(d.a==="asave"){asg=copy(work);assigning=false;msg="Saved in the study. No file was renamed."}
+ else if(d.a==="acancel"){assigning=false;msg=""}
+ else if(d.a==="export"){if(state!=="pkg")stored=copy(draft);msg="Would write: "+files(k).join(", ")}
+ else return;
+ render();
+});
+document.addEventListener("keydown",e=>{const r=e.target.closest("[data-row]");if(r&&(e.key===" "||e.key==="Enter")){e.preventDefault();pickRow(+r.dataset.row,e.shiftKey)}});
+// typing fills every selected row; only the table is redrawn, so the field keeps its cursor
+document.addEventListener("input",e=>{const key=e.target.dataset.fill;if(!key)return;const fs=files12(),v=e.target.value.trim();
+ for(const i of sel){const o=work[fs[i]]||={};v?o[key]=v:delete o[key]}
+ const keys=["subject","group",...(showT?["timepoint"]:[])];$(".asg tbody").innerHTML=fs.map((f,i)=>assignRow(f,i,keys)).join("")});
+document.addEventListener("change",e=>{
+ const i=e.target,d=i.dataset,k=kindNow();if(d.fill)return;msg="";
+ if(d.on)draft[k].on[d.on]=+i.checked;
+ else if(d.val){const s=new Set(draft[k].values);i.checked?s.add(d.val):s.delete(d.val);draft[k].values=VALUES[k].map(v=>v[0]).filter(v=>s.has(v));if(i.checked)tab=d.val}
+ else if(d.col){const [t,c]=d.col.split("|"),s=new Set(draft[k].off[t]);i.checked?s.delete(c):s.add(c);draft[k].off[t]=[...s]}
+ else if(d.kind){kind=d.kind;open=null}
+ else if(i.id==="tp")tp=i.checked;else if(i.id==="showT")showT=i.checked;else if(i.id==="named"){named=i.checked;asg={};assigning=false}else if(i.id==="only")onlyrev=i.checked;else if(i.id==="excl")excl=i.checked;
+ const y=scrollY,key=JSON.stringify(d);render();scrollTo(0,y);
+ const again=[...document.querySelectorAll("input")].find(x=>JSON.stringify(x.dataset)===key&&(key!=="{}"||x.id===i.id));again&&again.focus({preventScroll:true});
+});
+render();
+</script></body></html>

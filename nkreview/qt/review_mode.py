@@ -30,6 +30,7 @@ RAIL = (("Decide", (("approve", "check", "Approve", "C", "railApprove", False),
         ("View", (("contrast", "contrast", "Contrast", "K", "railContrast", True),
                   ("outlines", "outline", "Outlines", "O", "railContrast", True),
                   ("fields", "fields", "I₀ fields", "I", "railContrast", True),
+                  ("layer", "layer", "Layer", "I", "railContrast", True),
                   ("split", "panel", "Split", "V", "", True),
                   ("fit", "fit", "Fit", "F", "", False))))
 TOOLS = ("select", "draw", "note", "width")
@@ -60,11 +61,12 @@ class ToolRail(QFrame):
         lay.setSizeConstraint(QVBoxLayout.SetNoConstraint)     # may get shorter than with labels
         self.buttons: dict[str, QToolButton] = {}
         self._icons: dict[str, str] = {}
+        self.seps: list[QFrame] = []        # between the groups; myotube studies hide the first
         self.tools = QButtonGroup(self)
         self._need = 0                  # height with labels; below it every button shows its icon only
         for g, (_cap, items) in enumerate(RAIL):
             if g:
-                sep = QFrame(objectName="sep"); sep.setFixedHeight(1); lay.addWidget(sep)
+                sep = QFrame(objectName="sep"); sep.setFixedHeight(1); lay.addWidget(sep); self.seps.append(sep)
             for key, ic, label, sc, name, check in items:
                 lay.addWidget(self._button(key, ic, label, sc, name, check, on), 0, Qt.AlignHCenter)
         lay.addStretch(1)

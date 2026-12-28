@@ -98,6 +98,32 @@ ul{margin:8px 20px;max-width:960px;color:var(--fg2);padding-left:18px}
  <div class="ft"><span class="sp">A new pixel size changes the µm in the next export.</span><span class="btn">Cancel</span><span class="btn p">Save</span></div>
 </div>
 
+<div class="cap"><b>E. Was noch fehlt, bevor der alte Editor weg darf.</b> Nur Vorschlag, noch nicht gebaut. „Segmentation“: je Objektiv zwei Haken unter der Kerngröße. „Labels“: „Positive above OD“ auch bei Studien mit Klassenregel. <span class="new">NEU</span></div>
+<div class="ndv">
+ <div class="hd"><b>Segmentation</b><span class="x">✕</span></div>
+ <div style="padding:6px 18px 16px;max-width:440px">
+  <div class="sec">For all models</div>
+  <div class="field">Nucleus size 20x<span>Ø <span class="inp">6</span> – <span class="inp">30</span> µm</span></div>
+  <div class="field"><span></span><span>☑ Segment &nbsp; ☑ Count by default</span></div>
+  <div class="field">Nucleus size 10x<span>Ø <span class="inp">off</span> – <span class="inp">off</span> µm</span></div>
+  <div class="field"><span></span><span>☑ Segment &nbsp; ☐ Count by default</span></div>
+  <p class="hint">“off” means no limit. Without “Segment”, images of this objective are not searched. Without “Count by default”, they are searched but stay out of the results until you include one.</p>
+ </div>
+ <div class="ft"><span class="sp"></span><span class="btn">Cancel</span><span class="btn p">Save</span></div>
+</div>
+<div class="ndv" style="margin-top:14px">
+ <div class="hd"><b>Labels</b><span class="x">✕</span></div>
+ <div style="padding:6px 18px 16px;max-width:440px">
+  <div class="sec">Ki67</div>
+  <div class="field">Rule on<span>OD</span></div>
+  <div class="field">1+<span>≥ <span class="inp">0.100</span></span></div>
+  <div class="sec">Positive or negative</div>
+  <div class="field">Positive above OD<span class="inp">off</span></div>
+  <p class="hint">Only adds positive or negative to the tables: the columns “positive” and “class” and their counts and shares. Your Ki67 classes do not change.</p>
+ </div>
+ <div class="ft"><span class="sp"></span><span class="btn">Cancel</span><span class="btn p">Save</span></div>
+</div>
+
 <div class="cap"><b>Außerdem <span class="new">NEU</span></b></div>
 <ul>
  <li>„Segmentation“ bei Zellen und Kernen bekommt das Feld „Edge margin“ (heute 5 px, nur im alten Editor änderbar): Was so nah am Bildrand liegt, zählt nicht.</li>

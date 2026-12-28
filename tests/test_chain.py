@@ -42,15 +42,35 @@ def test_old_study_round_trip_without_loss():
     assert old.version == 1, "no change, no new version"
 
 
-def test_switching_off_is_enabled_false_and_on_again():
+def test_on_or_off_follows_the_study_not_a_stored_switch():
     s = study("two_stage")
-    stn.apply(s, "probability", {"enabled": False})
-    node = next(n for n in s.pipeline["nodes"] if n["type"] == "check")
-    assert node["enabled"] is False and s.version == 2
-    Pipeline.from_dict(s.pipeline).validate()
-    assert not {x["key"]: x for x in stn.stations(s)}["probability"]["enabled"]
-    stn.apply(s, "probability", {"enabled": True})
-    assert node["enabled"] is True or next(n for n in s.pipeline["nodes"] if n["type"] == "check")["enabled"]
+    for n in s.pipeline["nodes"]:
+        n["enabled"] = n["type"] not in ("measure", "i0", "preprocess", "merge", "propose", "check")
+    st = {x["key"]: x for x in stn.stations(s)}
+    assert st["measure"]["enabled"] and st["detect"]["enabled"]
+    assert not st["probability"]["enabled"] and st["probability"]["summary"] == "not available yet"
+    assert st["labels"]["enabled"] is bool(st["labels"]["summary"] != "none")
+
+
+def test_a_line_study_has_its_own_chain():
+    from nkreview import presets
+    want = {"images": "1 folder", "detect": "Line", "probability": "not for lines",
+            "review": "by hand, no rounds", "labels": "Image quality", "measure": "Width", "export": "Widths table"}
+    for p in presets.PRESETS:
+        s = Study(name=p["key"], folders=["/tmp/x"])
+        presets.apply(s, p["key"])
+        st = stn.stations(s)
+        got = {x["key"]: x["summary"] for x in st}
+        line = p["key"] == presets.MYOTUBE
+        assert stn.is_line(s) is line and stn.is_line(p["key"]) is line
+        if line:
+            assert got == want, got
+            assert [x["key"] for x in st if not x["applies"]] == ["probability"]
+            assert [x["key"] for x in st if not x["enabled"]] == ["probability"]
+        else:
+            assert all(x["applies"] for x in st)
+            assert got["probability"] == "not available yet" and got["export"] == "3 tables"
+            assert got["review"] == "3 rounds" and got["detect"] != "Line"
 
 
 def test_needs_switch_prerequisites_on():
@@ -81,6 +101,24 @@ def test_version_counts_changes():
     stn.apply(s, "review", {"blind": True})
     stn.apply(s, "review", {"blind": True})
     assert s.version == 2 and s.blind
+
+
+def test_two_rounds_take_effect_without_a_review_step():
+    from nkreview import presets
+    from nkreview.study import pale_round
+    s = Study(name="rounds")
+    presets.apply(s, "nk"); s.save()
+    assert pale_round(Study.load(s.path))
+    stn.apply(s, "review", {"rounds": {**s.rounds, "n": 2}}); s.save()
+    assert not pale_round(Study.load(s.path))
+
+
+def test_a_review_step_still_decides_the_rounds():
+    from nkreview.study import pale_round
+    for node, n, want in ((3, 2, True), (2, 3, False)):
+        s = study("two_stage", rounds={"n": n, "agree_min": 2, "pale_grey": 15.0})
+        next(x for x in s.pipeline["nodes"] if x["type"] == "review")["params"] = {"rounds": node}
+        assert pale_round(s) is want, (node, n)
 
 
 def test_chain_is_centred():

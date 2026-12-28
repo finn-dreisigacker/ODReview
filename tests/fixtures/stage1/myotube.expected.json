@@ -1,0 +1,233 @@
+{
+ "cells.csv": [],
+ "images.csv": [],
+ "study.json": {
+  "fingerprint": "c473f41e9d91",
+  "models_key": "",
+  "pale_round": true,
+  "study": {
+   "blind": false,
+   "delimiters": [
+    "_"
+   ],
+   "groups": {},
+   "hidden_levels": [
+    "zelltyp",
+    "marker"
+   ],
+   "image_quality": true,
+   "label_groups": [],
+   "level_order": [
+    "zeitpunkt",
+    "gruppe",
+    "proband",
+    "objective",
+    "zelltyp",
+    "marker"
+   ],
+   "measures": [
+    "area",
+    "diameter_eq",
+    "od_mean",
+    "radial_rim"
+   ],
+   "models": [
+    {
+     "enabled": true,
+     "name": "instanseg",
+     "version": ""
+    }
+   ],
+   "my_key": null,
+   "name": "myotube",
+   "object_type": "myotube",
+   "owner": null,
+   "pipeline": {
+    "edges": [
+     [
+      "import",
+      "measure"
+     ],
+     [
+      "measure",
+      "export"
+     ]
+    ],
+    "nodes": [
+     {
+      "enabled": true,
+      "id": "import",
+      "params": {},
+      "pos": null,
+      "type": "import",
+      "version": 1
+     },
+     {
+      "enabled": true,
+      "id": "measure",
+      "params": {},
+      "pos": null,
+      "type": "measure",
+      "version": 1
+     },
+     {
+      "enabled": true,
+      "id": "export",
+      "params": {},
+      "pos": null,
+      "type": "export",
+      "version": 1
+     }
+    ],
+    "template": "od_today"
+   },
+   "probability": {
+    "detector": null,
+    "hide_below": 0.0,
+    "learn_after": 40
+   },
+   "review_of": null,
+   "reviewers": [],
+   "rim": {
+    "action": "mark",
+    "max_frac": 0.4,
+    "method": "slope",
+    "min_um": 1.0,
+    "threshold_pct_per_um": 30.0
+   },
+   "roles": [
+    "proband",
+    "bildnr"
+   ],
+   "rounds": {
+    "agree_min": 2,
+    "n": 3,
+    "pale_grey": 15.0
+   },
+   "schema_version": 4,
+   "settings": {
+    "cellpose": {
+     "cellprob_threshold": 0.0,
+     "diameter": 30.0,
+     "flow_threshold": 0.4,
+     "input": "dab",
+     "model": "instanseg",
+     "models_key": "",
+     "pixel_size": 0.5,
+     "roi_dab_threshold": 0.04,
+     "roi_min_area": 150,
+     "roi_mode": "dab",
+     "roi_pad": 48
+    },
+    "class_schema": null,
+    "classify_folders": false,
+    "debris_h": 0.04,
+    "edge_margin": 5,
+    "gray_mode": "mean",
+    "grow": 10,
+    "i0_check": "lokal",
+    "i0_field_size": 9,
+    "i0_fields": 3,
+    "i0_max": 220.0,
+    "i0_min": 210.0,
+    "i0_rel_pct": 3.0,
+    "i0_ring_inner": 14,
+    "i0_ring_outer": 40,
+    "i0_scope": "zelle",
+    "main_od": "grau",
+    "max_cell_area": 4000,
+    "method": "cellpose",
+    "min_area": 500,
+    "min_cell_area": 200,
+    "objectives": {},
+    "od_high": 0.3,
+    "pos_threshold": 0.0,
+    "ring_inner": 15,
+    "ring_outer": 60,
+    "ring_warn_pct": 5.0,
+    "stain_preset": "H DAB",
+    "stain_vectors": [
+     [
+      0.65,
+      0.704,
+      0.286
+     ],
+     [
+      0.268,
+      0.57,
+      0.776
+     ],
+     [
+      0.0,
+      0.0,
+      0.0
+     ]
+    ],
+    "threshold": 0.05
+   },
+   "target": "kern",
+   "version": 2
+  },
+  "version": 2
+ },
+ "summary.csv": [],
+ "widths.csv": [
+  {
+   "auto": "True",
+   "cell_type": "",
+   "date": "",
+   "group": "",
+   "image": "P01_001.tif",
+   "image_no": "001",
+   "line": "1",
+   "marker": "",
+   "subject": "P01",
+   "timepoint": "",
+   "um_per_px": "0.5",
+   "width_px": "40.0",
+   "width_um": "20.0",
+   "x0": "100.0",
+   "x1": "100.0",
+   "y0": "80.0",
+   "y1": "120.0"
+  },
+  {
+   "auto": "False",
+   "cell_type": "",
+   "date": "",
+   "group": "",
+   "image": "P01_001.tif",
+   "image_no": "001",
+   "line": "2",
+   "marker": "",
+   "subject": "P01",
+   "timepoint": "",
+   "um_per_px": "0.5",
+   "width_px": "50.0",
+   "width_um": "25.0",
+   "x0": "20.0",
+   "x1": "50.0",
+   "y0": "80.0",
+   "y1": "120.0"
+  },
+  {
+   "auto": "True",
+   "cell_type": "",
+   "date": "",
+   "group": "",
+   "image": "P02_001.tif",
+   "image_no": "001",
+   "line": "1",
+   "marker": "",
+   "subject": "P02",
+   "timepoint": "",
+   "um_per_px": "0.5",
+   "width_px": "40.0",
+   "width_um": "20.0",
+   "x0": "100.0",
+   "x1": "100.0",
+   "y0": "80.0",
+   "y1": "120.0"
+  }
+ ]
+}

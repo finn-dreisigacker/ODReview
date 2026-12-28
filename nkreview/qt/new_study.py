@@ -7,16 +7,18 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QListWidget, QPushButton, QVBoxLayout, QWidget,
 )
 
 from ..i18n import tr
-from ..presets import MYOTUBE, PRESETS, apply
+from ..pipeline.stations import is_line
+from ..presets import PRESETS, apply
 from ..segment import image_pixel_size
 from ..state import list_images
-from ..study import ROLE_PROBAND, Study, detect_delimiters, guess_roles, list_studies, list_templates, parse_name, tokenize
+from ..study import MYOTUBES_PER_IMAGE, ROLE_PROBAND, Study, detect_delimiters, guess_roles, list_studies, list_templates, parse_name, tokenize
 from . import icons
+from .pixel_size import PixelSize
 from .studies import StudyForm, StudyWizard, _Tile, fit_to_screen
 from .style import T
 
@@ -100,12 +102,14 @@ class NewStudy(QDialog):
         self.b_names.hide(); h.addWidget(self.b_names)
         self.b_folder = QPushButton(tr("Choose folder")); self.b_folder.clicked.connect(self._pick); h.addWidget(self.b_folder)
         v.addWidget(box)
+        self.file_um = 0.0
         self.px_row = QWidget(); pl = QHBoxLayout(self.px_row); pl.setContentsMargins(0, 0, 0, 0)
         pl.addWidget(QLabel(tr("The images do not say how large a pixel is. Pixel size:")))
-        self.px = QDoubleSpinBox(); self.px.setRange(0, 10); self.px.setDecimals(3); self.px.setSingleStep(0.01)
-        self.px.setSuffix(" µm/px"); self.px.setSpecialValueText(tr("unknown, widths in px"))
-        pl.addWidget(self.px); pl.addStretch(1); self.px_row.hide()
+        self.px = PixelSize(0)
+        pl.addWidget(self.px, 1); self.px_row.hide()
         v.addWidget(self.px_row)
+        self.px_known = QLabel("", objectName="tileSub", wordWrap=True); self.px_known.hide()
+        v.addWidget(self.px_known)
 
         v.addSpacing(8)
         v.addWidget(self._head("3", tr("What happens next")))
@@ -156,7 +160,7 @@ class NewStudy(QDialog):
         self.roles = guess_roles(self.names, self.delimiters)
         self.names_ok = self._read(self.delimiters, self.roles)
         # shortcut: the first image stands for all; mixed folders need the size in the files
-        self.has_px = bool(paths) and image_pixel_size(paths[0]) > 0
+        self.file_um = image_pixel_size(paths[0]) if paths else 0.0
         if self.templates.currentIndex() > 0:
             self._template_chosen()
         self._refresh()
@@ -188,9 +192,12 @@ class NewStudy(QDialog):
                 tr("{n} images, {s} subjects found in the file names", n=n, s=len(subjects)) if self.names_ok and subjects else
                 tr("{n} images. The subjects are not clear from the file names.", n=n))
         self.b_names.setVisible(bool(self.names))
-        self.px_row.setVisible(self.kind == MYOTUBE and bool(self.names) and not self.has_px)
+        self.px_row.setVisible(is_line(self.kind) and bool(self.names) and not self.file_um)
+        self.px_known.setVisible(is_line(self.kind) and bool(self.names) and bool(self.file_um))
+        self.px_known.setText(tr("The images say how large a pixel is ({um} µm/px), so nothing is asked.",
+                                 um=f"{self.file_um:.4f}") if self.file_um else "")
         p = next((p for p in PRESETS if p["key"] == self.kind), None)
-        text = tr(p["next"]) if p else tr("The template's settings are used.") if self.templates.currentIndex() > 0 \
+        text = tr(p["next"], n=tr("all")) if p else tr("The template's settings are used.") if self.templates.currentIndex() > 0 \
             else tr("Choose what to measure to see what the app does.")
         if self.kind in ("treg", "ki67"):
             text += " " + tr("The cut-offs behind the suggestions are starting values, so check them on your images.")
@@ -212,8 +219,10 @@ class NewStudy(QDialog):
             self.templates.currentData().apply_to(s)
         if self.folder:
             s.delimiters, s.roles = list(self.delimiters), list(self.roles)
-        if self.kind == MYOTUBE and not self.px_row.isHidden():
-            s.settings.cellpose.pixel_size = round(self.px.value(), 3)
+        if is_line(s):
+            s.myotubes_per_image = MYOTUBES_PER_IMAGE
+            if not self.px_row.isHidden():
+                s.settings.cellpose.pixel_size = self.px.um
         return s
 
     def _missing(self) -> str:
