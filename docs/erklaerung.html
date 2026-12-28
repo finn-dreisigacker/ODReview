@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODReview erklärt</title>
+<style>
+/* Farben: nkreview/theme.py */
+:root{color-scheme:light dark;--bg:light-dark(#FFFFFF,#1F2837);--field:light-dark(#E4ECFB,#24364F);--alt:light-dark(#F2F4F7,#2A3447);
+--ink:light-dark(#1A2233,#E8ECF2);--ink2:light-dark(#5A6577,#A9B3C3);--line:light-dark(#D5DBE5,#3A4659);--acc:light-dark(#2161D9,#5B9CFF);
+--on:light-dark(#FFFFFF,#1B2330);--ok:light-dark(#1B7A4D,#4CC596);--warn:light-dark(#975E0C,#F5A742)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+section,header{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+section>*,header>*{max-width:1160px;margin-inline:auto}
+.field{background:var(--field)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.08;margin:0 0 16px;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 12px;letter-spacing:-.01em}
+h3{font-size:18px;margin:0 0 4px}
+p{margin:0 0 14px;max-width:66ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+section>.two,header>.two{margin-inline:auto}
+svg{display:block;width:100%;height:auto;border-radius:14px}
+small,figcaption{font-size:14px;color:var(--ink2)}
+figure{margin:0}figcaption{margin-top:8px}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.what{min-height:8.5em}
+ol.steps{list-style:none;padding:0;margin-top:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;counter-reset:s}
+.steps li{counter-increment:s;border-top:3px solid var(--acc);padding-top:12px}
+.steps h3::before{content:counter(s) ". "}
+.steps p{margin:0}
+label{display:block;font-weight:600;margin-top:14px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+.big{font-size:clamp(48px,8vw,84px);font-weight:700;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.good{color:var(--ok);font-weight:600}.bad{color:var(--warn);font-weight:600}
+table{border-collapse:collapse;width:100%;margin-top:12px}
+td,th{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--ink2)}
+td:first-child{white-space:nowrap}
+kbd,code{font:14px ui-monospace,Menlo,Consolas,monospace;background:var(--alt);border-radius:5px;padding:2px 7px}
+ul{padding-left:20px;margin:0}li{margin:0 0 8px;max-width:72ch}.steps li{margin:0}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}ol.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){ol.steps{grid-template-columns:minmax(0,1fr)}td:first-child{white-space:normal}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+
+<header class="field"><div class="two">
+<div>
+<h1>Vom Zellbild zur geprüften Tabelle</h1>
+<p>ODReview findet Zellen, Kerne oder Myotuben in Mikroskopbildern und misst sie. Du prüfst jeden Fund. In die Auswertung kommt nur, was ein Mensch bestätigt hat.</p>
+<div class="pick" id="pick" role="group" aria-label="Anwendung wählen">
+<button data-k="nk" aria-pressed="true">NK-Zellen</button><button data-k="treg" aria-pressed="false">Tregs</button><button data-k="ki67" aria-pressed="false">Ki67-Kerne</button><button data-k="myo" aria-pressed="false">Myotuben</button>
+</div>
+<div class="what" id="what" aria-live="polite"><h3>Färbestärke je Zelle</h3><p>Die App findet die Zellen. Du behältst oder verwirfst jede einzelne. Ergebnis: die optische Dichte je Zelle und je Proband.</p></div>
+</div>
+<figure><svg id="pic" viewBox="0 0 600 420" role="img" aria-label="Schema eines Mikroskopbilds mit umrandeten Zellen"></svg>
+<figcaption id="cap">Schemazeichnung, keine echten Daten.</figcaption></figure>
+</div></header>
+
+<section>
+<h2>Vier Schritte, für jede Anwendung gleich</h2>
+<ol class="steps">
+<li><h3>Studie anlegen</h3><p>Anwendung und Bildordner wählen. Passende Einstellungen und Klassen sind schon gesetzt.</p></li>
+<li><h3>Berechnen</h3><p>Unter <b>File › Segmentation…</b> Bilder auswählen und starten. Das läuft im Hintergrund weiter.</p></li>
+<li><h3>Prüfen</h3><p>Funde bestätigen, verwerfen oder von Hand ergänzen. Danach das Bild abschließen.</p></li>
+<li><h3>Exportieren</h3><p>Tabellen für R, Excel und andere Programme, dazu alle Einstellungen der Studie.</p></li>
+</ol>
+</section>
+
+<section class="field"><div class="two">
+<div>
+<h2>Was die optische Dichte bedeutet</h2>
+<p>Je stärker die Färbung, desto weniger Licht kommt durch. Die App vergleicht den mittleren Grauwert der Zelle (Ī) mit dem hellen Hintergrund daneben (I₀).</p>
+<p>I₀ ist der Mittelwert aus drei kleinen Feldern neben der Zelle. Probier es aus:</p>
+<label for="ri">Grauwert der Zelle: <span id="vi"></span></label><input type="range" id="ri" min="40" max="205" value="130">
+<label for="r0">Hintergrund I₀: <span id="v0"></span></label><input type="range" id="r0" min="195" max="235" value="215">
+</div>
+<div>
+<svg viewBox="0 0 600 250" role="img" aria-label="Zelle mit drei Hintergrundfeldern"><rect id="bgr" width="600" height="250"/><path id="cel" d="M205 60C270 22 370 30 402 88C430 142 392 212 316 220C236 230 168 196 164 140C162 104 176 76 205 60Z" stroke="#2161D9" stroke-width="3"/><g fill="none" stroke="#7B3FC4" stroke-width="3"><rect x="92" y="52" width="26" height="26"/><rect x="470" y="70" width="26" height="26"/><rect x="452" y="190" width="26" height="26"/></g></svg>
+<p style="margin:18px 0 0">OD = −log₁₀(Ī / I₀)</p>
+<div class="big" id="od"></div>
+<p id="chk" aria-live="polite"></p>
+<small>Hier gilt die feste Regel für NK-Zellen: I₀ zwischen 210 und 220. Andere Studien prüfen I₀ relativ zum freien Hintergrund oder die drei Felder untereinander.</small>
+</div>
+</div></section>
+
+<section><div class="two">
+<figure><svg id="tube" viewBox="0 0 600 340" role="img" aria-label="Schema einer Myotube mit vier Messstrichen"></svg>
+<figcaption>Gemessen werden nur die Striche. Das Band dazwischen ist geschätzt und zeigt, welche Myotube gemeint ist.</figcaption></figure>
+<div>
+<h2>Myotuben: Breite statt Färbung</h2>
+<p>Die App folgt jeder Myotube und setzt mehrere Messstriche quer dazu, normalerweise vier. Ihr Mittelwert ist die Breite in µm.</p>
+<ul>
+<li><b>Maßstab:</b> unter <b>Measure</b> eintragen, als px/µm wie in Fiji oder als µm/px.</li>
+<li><b>Anzahl:</b> alle gefundenen Myotuben („all found“) oder 1 bis 30 je Bild.</li>
+<li><b>Korrigieren:</b> Klick in eine Myotube misst sie. Striche lassen sich ziehen und mit Entf löschen.</li>
+</ul>
+<div class="pick"><button id="lay" aria-pressed="true">Band zeigen (Taste I)</button></div>
+</div>
+</div></section>
+
+<section class="field">
+<h2>Was du am Ende bekommst</h2>
+<table>
+<tr><th>Datei</th><th>Inhalt</th></tr>
+<tr><td><code>cells.csv</code></td><td>Eine Zeile je Zelle oder Kern, mit OD, I₀, Status und Klassen</td></tr>
+<tr><td><code>summary.csv</code></td><td>Zusammenfassung je Proband, Gruppe, Zeitpunkt und Marker, nur aus bestätigten Zellen</td></tr>
+<tr><td><code>images.csv</code></td><td>Eine Zeile je Bild, mit Anzahlen</td></tr>
+<tr><td><code>widths.csv</code></td><td>Myotuben: eine Zeile je Messstrich, mit der Angabe, wer die Myotube gewählt hat</td></tr>
+<tr><td><code>widths_images.csv</code></td><td>Myotuben: Mittelwert und Streuung je Bild und Person</td></tr>
+<tr><td><code>settings.json</code></td><td>Alle Einstellungen der Studie und die App-Version, damit das Ergebnis nachvollziehbar bleibt</td></tr>
+</table>
+</section>
+
+<section><div class="two" style="align-items:start">
+<div>
+<h2>Die wichtigsten Tasten</h2>
+<table>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Voriges oder nächstes Bild</td></tr>
+<tr><td><kbd>C</kbd></td><td>Zelle bestätigen</td></tr>
+<tr><td><kbd>X</kbd></td><td>Zelle verwerfen oder zurückholen</td></tr>
+<tr><td><kbd>O</kbd></td><td>Konturen ein und aus</td></tr>
+<tr><td><kbd>I</kbd></td><td>I₀-Felder, bei Myotuben das Band</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Bild abschließen</td></tr>
+<tr><td><kbd>⌘ Z</kbd></td><td>Rückgängig (Windows: Strg Z)</td></tr>
+</table>
+</div>
+<div>
+<h2>Was du beachten solltest</h2>
+<ul>
+<li>Die Grenzen für Ki67 (0 bis 3+) und FoxP3 sind <b>Startwerte und nicht kalibriert</b>. In der Zusammenfassung zählt deine Klasse, nicht der Vorschlag.</li>
+<li>Kurze, unscharfe oder beschädigte Myotuben findet das Programm seltener. Verändert eine Behandlung die Form, kann sich der Mittelwert verschieben. Fehlende also von Hand ergänzen.</li>
+<li>„Finish image“ bestätigt bei Myotuben alle übrigen Vorschläge. Erst durchsehen, dann abschließen.</li>
+<li>Ungefärbte Kerne sind ohne Gegenfärbung nicht sicher zu finden. Sichtbare, aber übersehene Kerne lassen sich einzeichnen.</li>
+<li>Überlappende Bildausschnitte zählen dieselben Zellen doppelt. Nur einen davon auswerten.</li>
+</ul>
+</div>
+</div></section>
+
+<script>{
+const $=id=>document.getElementById(id);
+const OK='#2FA56C',OPEN='#FFFFFF',WARN='#E08A1E';
+// Zellen: x, y, Radius, Farbe, Kontur, Klasse
+const blob=(x,y,r,fill,line,t='')=>`<g transform="translate(${x} ${y}) scale(${r/50})"><path d="M-14-48C16-58 48-34 50-4C52 28 24 52-8 49C-38 46-54 20-50-10C-47-32-32-43-14-48Z" fill="${fill}" stroke="${line}" stroke-width="${200/r}"/></g>`+(t?`<text x="${x}" y="${y+r+24}" text-anchor="middle" font-size="18" font-weight="600" fill="#1A2233">${t}</text>`:'');
+const P=[[125,105,52],[300,85,40],[480,120,56],[205,255,46],[385,265,54],[520,320,40]];
+const cells=(cols,lines,tx=[])=>'<rect width="600" height="420" fill="#D9D7D2"/>'+P.map((p,i)=>blob(...p,cols[i],lines[i],tx[i])).join('');
+// Myotube: Mittellinie als kubische Kurve, Breite in px
+const C=[[40,250],[200,60],[380,330],[565,110]];
+const at=t=>{const u=1-t,b=[u*u*u,3*u*u*t,3*u*t*t,t*t*t],d=[-3*u*u,3*u*u-6*u*t,6*u*t-3*t*t,3*t*t];
+ const s=(w,k)=>w.reduce((a,v,i)=>a+v*C[i][k],0),dx=s(d,0),dy=s(d,1),l=Math.hypot(dx,dy);return{x:s(b,0),y:s(b,1),nx:-dy/l,ny:dx/l}};
+const path='M'+C[0]+'C'+C.slice(1).join(' ');
+const tube=(h,on,dy=0)=>{const T=[.2,.4,.6,.8],w=23;
+ const e=s=>Array.from({length:25},(_,i)=>at(.2+.6*i/24)).map(p=>`${p.x+s*w*p.nx},${p.y+s*w*p.ny}`);
+ return `<rect width="600" height="${h}" fill="#D9D7D2"/><g transform="translate(0 ${dy})"><path d="M-10 60C150 10 300 40 610 -10" fill="none" stroke="#B9AFA6" stroke-width="26"/><path d="${path}" fill="none" stroke="#8F7768" stroke-width="46" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#A48C7C" stroke-width="16" stroke-linecap="round"/>`
+ +(on?`<polygon points="${[...e(1),...e(-1).reverse()].join(' ')}" fill="#2161D9" fill-opacity=".38"/>`:'')
+ +T.map(t=>{const p=at(t);return `<line x1="${p.x+w*p.nx}" y1="${p.y+w*p.ny}" x2="${p.x-w*p.nx}" y2="${p.y-w*p.ny}" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>`}).join('')+'</g>'};
+const B='#7A4B2A',M='#A9764C',L='#CDB08F',N='#BFC3CE';
+const K={
+nk:['Färbestärke je Zelle','Die App findet die Zellen. Du behältst oder verwirfst jede einzelne. Ergebnis: die optische Dichte je Zelle und je Proband.',()=>cells([B,M,B,L,M,B],[OK,OK,OPEN,OK,WARN,OPEN]),'Grün: bestätigt. Weiß: noch offen. Orange: Hintergrund prüfen.'],
+treg:['FoxP3 und Färbestärke','Die App findet die Zellen und schlägt FoxP3 positiv oder negativ vor. Du entscheidest. Ergebnis: Färbestärke und deine FoxP3-Klassen je Proband.',()=>cells([B,L,M,B,L,M],[OK,OK,OK,OPEN,OK,OPEN],['positiv','negativ','positiv','positiv','negativ','positiv']),'Vorschlag je Zelle, den du bestätigst oder änderst.'],
+ki67:['Anteil der Kerne je Stufe','Die App findet die Kerne und schlägt 0, 1+, 2+ oder 3+ vor. Du entscheidest. Ergebnis: der Anteil jeder Stufe je Proband.',()=>cells([B,L,M,N,B,L],[OK,OK,OPEN,OK,OK,OPEN],['3+','1+','2+','0','3+','1+']),'Vier Stufen von ungefärbt (0) bis stark (3+).'],
+myo:['Breite in µm','Die App sucht die Myotuben und misst sie an mehreren Stellen. Du löschst falsche und klickst fehlende an. Ergebnis: eine Tabelle aller Breiten.',()=>tube(420,true,35),'Weiße Striche: gemessene Breiten. Blau: die gefundene Myotube.']};
+const show=k=>{const[t,d,p,c]=K[k];$('what').innerHTML=`<h3>${t}</h3><p>${d}</p>`;$('pic').innerHTML=p();$('pic').setAttribute('aria-label','Schema: '+t);
+ $('cap').textContent=c+' Schemazeichnung, keine echten Daten.';for(const b of $('pick').children)b.setAttribute('aria-pressed',b.dataset.k===k)};
+$('pick').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)};
+const od=()=>{const i=+$('ri').value,z=+$('r0').value,good=z>=210&&z<=220;
+ $('vi').textContent=i;$('v0').textContent=z;$('od').textContent=(-Math.log10(i/z)).toFixed(3).replace('.',',');
+ $('bgr').setAttribute('fill',`rgb(${z},${z},${z})`);$('cel').setAttribute('fill',`rgb(${i},${i},${i})`);
+ $('chk').className=good?'good':'bad';$('chk').textContent=good?'Hintergrund in Ordnung':'I₀-Warnung: Die Zelle wird orange, und du prüfst sie.'};
+$('ri').oninput=$('r0').oninput=od;
+let on=true;const layer=()=>{$('tube').innerHTML=tube(340,on);$('lay').setAttribute('aria-pressed',on)};
+$('lay').onclick=()=>{on=!on;layer()};
+document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='i'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)$('lay').click()});
+show('nk');od();layer();
+}</script>
+</body></html>
